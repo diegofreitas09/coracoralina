@@ -21,6 +21,8 @@ const submitted=await call({operation:'save',document:{...model,blocks:[{}],sour
 assert.equal(submitted.ok,true);
 assert.equal(submitted.document.year,2027);
 assert.equal(submitted.document.authorId,teacher.id);
+assert.equal(submitted.document.sourceYear,2026);
+assert.ok(submitted.document.sourcePage>0);
 const sent=await call(undefined,'gestao');
 assert.equal(sent.documents[0].status,'enviado');
 const schedule=[{date:'2027-03-02',grade:'6º ano',subject:'MATEMÁTICA',assessment:'AP2',stage:1},{date:'2027-03-02',grade:'6º ano',subject:'GRAMÁTICA',assessment:'AP2',stage:1}];
@@ -97,3 +99,16 @@ assert.ok(host.innerHTML.includes('Criar novo roteiro'));
 assert.ok(host.innerHTML.includes('Professores com envio pendente'));
 assert.ok(!host.innerHTML.includes('crSaveAssignments'));
 console.log('PASSOU: criação por período, cronogramas independentes, concorrência, dashboard por professor, pendências sem vínculo, aprovação e exportação exclusiva por série.');
+
+await call({operation:'selfAssign',items:[{grade:'6º ano',subject:'GEOGRAFIA'},{grade:'7º ano',subject:'GEOGRAFIA'}]},'equipe',2027);
+const migration=await call(undefined,'equipe',2027);
+assert.ok(migration.templates.some(t=>t.grade==='6º ano'&&t.subject==='GEOGRAFIA'&&t.stage===3&&t.assessment==='AP2'&&t.sourceType==='planilha-historica'));
+const query=new URL('https://escola.test/calendario-anual/api?action=roteiros&year=2027&mode=template&grade=6%C2%BA+ano&subject=GEOGRAFIA&stage=3&assessment=AP2');
+const historical=await roteiroAction({role:'equipe',member:teacher,url:query,request:new Request(query)});
+assert.equal(historical.model.sourceYear,2026);
+const annual=window.CoraRoteiros.annualProgress(await call(undefined,'gestao',2027));
+assert.equal(annual.registered,1);
+assert.equal(annual.expected,16);
+assert.equal(annual.pending,16);
+assert.ok(!migration.documents.some(d=>d.subject==='GEOGRAFIA'));
+console.log('PASSOU: migração de referência, cadastro e painel anual.');
