@@ -89,7 +89,7 @@
    '<label>Observação adicional (opcional)<textarea name="instructions" id="crInstructions" rows="2" maxlength="1800">'+esc(s.editorInstructions??doc?.instructions??'')+'</textarea></label>'+
    '<label class="cr-source-confirm"><input type="checkbox" id="crConfirmCanva"> Conferi o conteúdo, as páginas e a etapa e autorizo o envio deste roteiro à Gestão.</label>'+
    '<div class="cr-actions"><button class="cr-btn" id="crSaveDraft" type="submit" data-submit-status="rascunho">Salvar rascunho</button>'+
-   '<button class="cr-btn primary" type="submit" data-submit-status="enviado">Enviar para Gestão</button></div>'+
+   '<button class="cr-btn primary" type="submit" data-submit-status="enviado">Salvar e enviar à Gestão</button></div>'+
    '<p class="cr-help">Status atual: '+statusBadge(doc?.status||(template?'modelo-canva-pendente':''))+
    ' · O conteúdo do Canva é uma proposta de roteiro até o professor salvar, enviar e a Gestão aprovar.</p></form>'+
    '<div class="cr-source"><button type="button" id="crLoadLegacy" class="cr-small">Consultar modelo histórico de 2026</button>'+
@@ -139,8 +139,8 @@
    '<ul>'+p.pending.map(x=>'<li><b>'+esc(x.teacher.name)+'</b> · '+esc(x.row.subject)+' · '+(x.status==='devolvido'?'Devolvido para correção':x.status==='rascunho'?'Rascunho, ainda não enviado':'Não enviado')+'</li>').join('')+p.unassigned.map(x=>'<li>'+esc(x.subject)+' · aguardando autocadastro de um professor nesta série.</li>').join('')+'</ul><p class="cr-help">Os números consideram as disciplinas deste cronograma e os vínculos salvos pelos professores. Atualização automática a cada 30 segundos fora da edição.</p></section>';
  }
  function documentList(s){
-  const chosen=activePlan(s);const docs=s.documents.filter(d=>d.status!=='rascunho'&&(!chosen||(d.grade===chosen.grade&&d.assessment===chosen.assessment&&d.stage===chosen.stage))).slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-  return '<section class="cr-card"><h3>2. Roteiros recebidos dos professores</h3>'+
+  const docs=s.documents.filter(d=>d.status!=='rascunho').slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+  return '<section class="cr-card"><h3>Roteiros recebidos dos professores · ano completo</h3>'+
    '<p class="cr-help">Aprovar permite a inclusão no material final. Devolver solicita correções mantendo a autoria e o histórico do roteiro.</p>'+
    (docs.length?'<div class="cr-documents">'+docs.map(d=>'<article><div class="cr-document-top"><div><strong>'+esc(d.grade)+' · '+esc(d.subject)+'</strong>'+
     '<small>'+esc(d.authorName)+' · '+d.stage+'ª etapa · '+esc(d.assessment)+'</small></div>'+statusBadge(d.status)+'</div>'+
