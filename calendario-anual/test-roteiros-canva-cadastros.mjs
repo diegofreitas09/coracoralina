@@ -38,7 +38,7 @@ assert.ok(assigned.get('Charles').some(x=>x.grade==='1ª série'&&x.subject==='P
 assert.ok(assigned.get('Charlyson').some(x=>x.grade==='9º ano'&&x.subject==='QUÍMICA'));
 assert.ok(assigned.get('Randolfo').some(x=>x.grade==='3ª série'&&x.subject==='BIOLOGIA'));
 assert.ok(assigned.get('John').some(x=>x.grade==='2ª série'&&x.subject==='BIOLOGIA'));
-assert.ok(assigned.get('Breno').some(x=>x.grade==='7º ano'&&x.subject==='EDUAÇÃO FÍSICA'));
+assert.ok(assigned.get('Breno').some(x=>x.grade==='7º ano'&&x.subject==='EDUCAÇÃO FÍSICA'));
 assert.ok(assigned.get('Gleiciane').some(x=>x.grade==='8º ano'&&x.subject==='MATEMÁTICA'));
 assert.deepEqual(assigned.get('Júlia').filter(x=>x.subject==='ARTE').map(x=>x.grade),['6º ano','7º ano','8º ano','9º ano','1ª série']);
 assert.deepEqual(assigned.get('Mônica').map(x=>x.grade),['9º ano','1ª série','2ª série','3ª série']);

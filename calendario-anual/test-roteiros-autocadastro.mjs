@@ -4,7 +4,7 @@ const data=new Map();
 const teacher={id:'test-teacher',name:'Docente Teste',email:'docente@example.test',profile:'Professor',segments:['Ensino Fundamental II'],status:'Ativo'};
 mock.module('@netlify/blobs',{namedExports:{getStore:()=>({get:async key=>structuredClone(data.get(key)||null),setJSON:async(key,value)=>data.set(key,structuredClone(value))})}});
 mock.module('../netlify/functions/lib/cora-team-auth.mjs',{namedExports:{listEmployees:async()=>({members:[teacher]})}});
-const {roteiroAction}=await import('../netlify/functions/lib/cora-roteiros.mjs');
+const {roteiroAction,departedTeacherIds}=await import('../netlify/functions/lib/cora-roteiros.mjs');
 const call=(body,role='equipe',year=2027)=>{
  const url=new URL('https://escola.test/calendario-anual/api?action=roteiros&year='+year);
  return roteiroAction({role,member:role==='equipe'?teacher:null,url,request:new Request(url,{method:body?'POST':'GET',headers:{'x-cora-request':'portal'},...(body?{body:JSON.stringify(body)}:{})})});
@@ -21,6 +21,8 @@ const submitted=await call({operation:'save',document:{...model,blocks:[{}],sour
 assert.equal(submitted.ok,true);
 assert.equal(submitted.document.year,2027);
 assert.equal(submitted.document.authorId,teacher.id);
+assert.equal(submitted.document.sourceYear,2026);
+assert.ok(submitted.document.sourcePage>0);
 const sent=await call(undefined,'gestao');
 assert.equal(sent.documents[0].status,'enviado');
 const schedule=[{date:'2027-03-02',grade:'6º ano',subject:'MATEMÁTICA',assessment:'AP2',stage:1},{date:'2027-03-02',grade:'6º ano',subject:'GRAMÁTICA',assessment:'AP2',stage:1}];
@@ -97,3 +99,44 @@ assert.ok(host.innerHTML.includes('Criar novo roteiro'));
 assert.ok(host.innerHTML.includes('Professores com envio pendente'));
 assert.ok(!host.innerHTML.includes('crSaveAssignments'));
 console.log('PASSOU: criação por período, cronogramas independentes, concorrência, dashboard por professor, pendências sem vínculo, aprovação e exportação exclusiva por série.');
+
+await call({operation:'selfAssign',items:[{grade:'6º ano',subject:'GEOGRAFIA'},{grade:'7º ano',subject:'GEOGRAFIA'}]},'equipe',2027);
+const migration=await call(undefined,'equipe',2027);
+assert.ok(migration.templates.some(t=>t.grade==='6º ano'&&t.subject==='GEOGRAFIA'&&t.stage===3&&t.assessment==='AP2'&&t.sourceType==='planilha-historica'));
+const query=new URL('https://escola.test/calendario-anual/api?action=roteiros&year=2027&mode=template&grade=6%C2%BA+ano&subject=GEOGRAFIA&stage=3&assessment=AP2');
+const historical=await roteiroAction({role:'equipe',member:teacher,url:query,request:new Request(query)});
+assert.equal(historical.model.sourceYear,2026);
+const annual=window.CoraRoteiros.annualProgress(await call(undefined,'gestao',2027));
+assert.equal(annual.registered,1);
+assert.equal(annual.expected,16);
+assert.equal(annual.pending,16);
+assert.ok(!migration.documents.some(d=>d.subject==='GEOGRAFIA'));
+console.log('PASSOU: migração de referência, cadastro e painel anual.');
+
+const vacancies=(await call(undefined,'gestao',2027)).vacancies;
+assert.equal(vacancies.length,12);
+assert.equal(vacancies.some(x=>x.subject==='QUÍMICA'),false);
+for(const g of ['9º ano','1ª série','2ª série','3ª série']){
+ for(const subject of ['FÍSICA','QUÍMICA','BIOLOGIA'])assert.ok(migration.types.subjectsByGrade[g].includes(subject));
+ assert.ok(!migration.types.subjectsByGrade[g].includes('CIÊNCIAS'));
+}
+for(const g of ['6º ano','7º ano','8º ano']){
+ assert.ok(migration.types.subjectsByGrade[g].includes('CIÊNCIAS'));
+ assert.ok(!migration.types.subjectsByGrade[g].includes('FÍSICA'));
+ assert.ok(migration.types.subjectsByGrade[g].includes('EDUCAÇÃO FÍSICA'));
+}
+const former=[{id:'m',name:'Mônica Silva',profile:'Professor'},{id:'g',name:'Mariana Santos',profile:'Professor'},{id:'e',name:'Emanuel Thiago Sousa',profile:'Professor'},{id:'other',name:'Emanuel José',profile:'Professor'}];
+assert.deepEqual([...departedTeacherIds(former)].sort(),['e','g','m']);
+assert.ok(!departedTeacherIds([...former,{id:'another',name:'Mônica Outra',profile:'Professor'}]).has('m'));
+await call({operation:'selfAssign',items:[{grade:'6º ano',subject:'GRAMÁTICA'},{grade:'9º ano',subject:'FÍSICA'}]},'equipe',2027);
+assert.equal((await call(undefined,'gestao',2027)).vacancies.length,11);
+const original=(await call()).documents.find(d=>d.id===submitted.document.id);
+const edit={...original,sourceText:'Novo conteúdo de Gramática revisado para o ano de 2027.',confirmed:true,status:'enviado'};
+assert.equal((await call({operation:'save',document:edit})).status,409);
+const reopened=await call({operation:'save',document:{...edit,reopenApproved:true}});
+assert.equal(reopened.ok,true);
+assert.equal(reopened.document.status,'enviado');
+assert.equal(reopened.document.revision,original.revision+1);
+assert.equal(reopened.document.reviewedAt,'');
+assert.equal((await call(undefined,'gestao',2027)).documents.find(d=>d.id===original.id).status,'enviado');
+console.log('PASSOU: catálogo por série, vagas, nomes de desligados não ambíguos e reenvio de roteiro aprovado.');

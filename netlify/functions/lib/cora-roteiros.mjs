@@ -18,14 +18,33 @@ const lowerSubjects=['LÍNGUA PORTUGUESA','MATEMÁTICA','CIÊNCIAS','HISTÓRIA',
 // daquela área/etapa. Nenhum conteúdo é criado artificialmente.
 const additionalSubjects=grade=>['8º ano','9º ano','1ª série','2ª série','3ª série'].includes(grade)
  ?['FILOSOFIA','SOCIOLOGIA']:[];
-const subjectsFor=grade=>[...new Set([...(subjects2026[grade]||lowerSubjects),...additionalSubjects(grade)])];
+const canonicalSubject=x=>normalize(x)==='EDUACAO FISICA'?'EDUCAÇÃO FÍSICA':x;
+const scienceSubjects=['FÍSICA','QUÍMICA','BIOLOGIA'];
+const subjectsFor=grade=>{
+ const split=['9º ano','1ª série','2ª série','3ª série'].includes(grade);
+ const base=[...(subjects2026[grade]||lowerSubjects),...additionalSubjects(grade),...(split?scienceSubjects:[])].map(canonicalSubject);
+ return [...new Set(base.filter(s=>split?s!=='CIÊNCIAS':!scienceSubjects.includes(s)))];
+};
+export const VACANCIES_2027=[
+ ...['9º ano','1ª série','2ª série','3ª série'].map(grade=>({grade,subject:'FÍSICA'})),
+ ...['1ª série','2ª série','3ª série'].map(grade=>({grade,subject:'INGLÊS'})),
+ ...['8º ano','9º ano','1ª série','2ª série','3ª série'].map(grade=>({grade,subject:'GEOGRAFIA'}))
+];
+export function departedTeacherIds(people=[]){
+ const names=[['MONICA'],['MARIANA'],['EMANUEL','THIAGO']];
+ const teachers=people.filter(p=>['Professor','Coordenação'].includes(p.profile));
+ return new Set(names.flatMap(parts=>{
+  const matches=teachers.filter(p=>parts.every(part=>normalize(p.name).split(/[^A-Z]+/).includes(part)));
+  return matches.length===1?[matches[0].id]:[];
+ }));
+}
 const tests=['AP2','AD','AR','SONDAGEM','2ª CHAMADA','SIMULADO SAE','OUTRA'];
 const error=(message,status=400)=>({error:message,status});
 const isYear=x=>Number.isInteger(Number(x))&&Number(x)>=2026&&Number(x)<=2099?Number(x):null;
 const validDate=(value,y)=>{const s=clean(value,10);if(!new RegExp('^'+y+'-[0-9]{2}-[0-9]{2}$').test(s))return false;
  const dt=new Date(s+'T12:00:00Z');return Number.isFinite(dt.getTime())&&dt.toISOString().slice(0,10)===s;};
 const gradeOf=x=>grades.find(y=>normalize(y)===normalize(x))||'';
-const subjectOf=(g,x)=>subjectsFor(g).find(v=>normalize(v)===normalize(x))||'';
+const subjectOf=(g,x)=>subjectsFor(g).find(v=>normalize(v)===normalize(canonicalSubject(x)))||'';
 const testOf=x=>tests.find(v=>normalize(v)===normalize(x))||'';
 const assignmentsKey=(y,id)=>'assign/'+y+'/'+encodeURIComponent(String(id));
 const docsKey=(y,id)=>'docs/'+y+'/'+encodeURIComponent(String(id));
@@ -33,8 +52,22 @@ const scheduleKey=y=>'schedule/'+y;
 const read=async(key,fallback)=>await store().get(key,{type:'json',consistency:'strong'})||fallback;
 const write=async(key,data)=>store().setJSON(key,data);
 const uid=x=>clean(x,160);
-const idFor=({stage,assessment,grade,subject})=>[stage,normalize(assessment),normalize(grade),normalize(subject)].join('|');
-const belongs=(assignments,x)=>assignments.some(a=>a.grade===x.grade&&normalize(a.subject)===normalize(x.subject));
+const idFor=({stage,assessment,grade,subject})=>[stage,normalize(assessment),normalize(grade),normalize(canonicalSubject(subject))].join('|');
+const belongs=(assignments,x)=>assignments.some(a=>a.grade===x.grade&&normalize(canonicalSubject(a.subject))===normalize(canonicalSubject(x.subject)));
+function historicalTemplates(year){
+ const models=new Map(CANVA_ROTEIROS.map(t=>[idFor(t),{...t,sourceYear:2026}]));
+ if(year>2026)for(const t of legacy2026){const key=idFor(t);if(!models.has(key)&&t.legacyText?.trim())models.set(key,{...t,rawText:t.legacyText,sourceYear:2026,sourceType:'planilha-historica',sourceStatus:'modelo-para-revisao'});}
+ return [...models.values()];
+}
+async function teacherTemplates(year,member,assignments){
+ const models=historicalTemplates(year).filter(t=>belongs(assignments,t));
+ if(year>2026)for(const doc of (await docsOf(year-1,member.id)).filter(d=>belongs(assignments,d)&&['enviado','aprovado'].includes(d.status))){
+  const index=models.findIndex(t=>idFor(t)===idFor(doc));
+  const model={...doc,rawText:doc.sourceText||doc.blocks.map(b=>[b.book,b.unit,b.chapter,b.theme,b.pages].filter(Boolean).join(' — ')).join('\n'),sourceYear:year-1,sourceType:'ano-anterior'};
+  if(index>=0)models[index]=model;else models.push(model);
+ }
+ return models;
+}
 const identity=member=>({id:member.id,email:member.email,name:member.name,profile:member.profile,status:member.status,segments:member.segments||[]});
 const requiredSegment=grade=>grade.startsWith('Infantil')?'Educação Infantil':/^[1-5]º ano$/.test(grade)?'Ensino Fundamental I':
  /^[6-9]º ano$/.test(grade)?'Ensino Fundamental II':'Ensino Médio';
@@ -74,7 +107,7 @@ async function bootstrapTeacherLinks(year,people){
     skipped:expected-items.length};
  }));
 }
-async function assignmentOf(year,id){const obj=await read(assignmentsKey(year,id),{items:[]});return Array.isArray(obj.items)?obj.items:[]}
+async function assignmentOf(year,id){const obj=await read(assignmentsKey(year,id),{items:[]});return Array.isArray(obj.items)?obj.items.map(a=>({...a,subject:canonicalSubject(a.subject)})):[]}
 async function docsOf(year,id){const obj=await read(docsKey(year,id),{items:[]});return Array.isArray(obj.items)?obj.items:[]}
 const normalizePair=pair=>{const grade=gradeOf(pair?.grade),subject=subjectOf(grade,pair?.subject);return grade&&subject?{grade,subject}:null};
 const section=x=>({book:clean(x?.book,100),unit:clean(x?.unit,160),chapter:clean(x?.chapter,180),
@@ -93,7 +126,8 @@ const cleanDoc=(source,old,member,year)=>{
   id:idFor({stage,grade,subject,assessment}),year,grade,subject,assessment,stage,blocks,
   instructions:clean(source.instructions,1800),sourceText,
   sourcePage:old?.sourcePage||Number(source.sourcePage)||null,
-  sourceDesignId:old?.sourceDesignId||'DAGIw1ZBlf8',
+  sourceDesignId:old?.sourceDesignId||source.sourceDesignId||null,
+  sourceYear:old?.sourceYear||source.sourceYear||null,sourceType:old?.sourceType||source.sourceType||null,
   reviewedSource:submitted&&confirmed,missingStructuredFields:!complete,
   status:submitted?'enviado':'rascunho',
   authorId:member.id,authorName:member.name,authorEmail:member.email,
@@ -155,30 +189,26 @@ export async function roteiroAction({role,member,request,url}){
  const isManager=role==='gestao';
  if(!isManager&&!member)return error('Entre com uma conta individual da Equipe para acessar os roteiros.',403);
  const method=request.method;
+ const currentRoster=year>=2027?await roster():null;
+ const excluded=currentRoster?departedTeacherIds(currentRoster):new Set();
+ const active=p=>p.status!=='Desativado'&&!excluded.has(p.id);
+ if(year>=2027&&!isManager&&(!member||!active(member)))return error('Conta sem vínculo docente ativo para este ano letivo. Consulte a Gestão.',403);
  if(method==='GET'){
-  const people=year===2026||isManager?await roster():[];
+  const people=year>=2027?(isManager?currentRoster.filter(active):[]):await roster();
   const teacherLinks=await bootstrapTeacherLinks(year,people);
   const assignments=isManager
    ?(await Promise.all(people.map(async p=>({teacher:p,items:await assignmentOf(year,p.id)})))).filter(x=>x.items.length)
    :await assignmentOf(year,member.id);
   const documents=isManager?await fullDocuments(year,people):await docsOf(year,member.id);
-  const templates=isManager?(year===2026?CANVA_ROTEIROS:[]):
-   CANVA_ROTEIROS.filter(item=>belongs(assignments,item));
-  if(!isManager&&year>2026){
-   const previous=await docsOf(year-1,member.id);
-   for(const doc of previous.filter(d=>belongs(assignments,d)&&['enviado','aprovado'].includes(d.status))){
-    const index=templates.findIndex(t=>idFor(t)===idFor(doc));
-    const model={...doc,rawText:doc.sourceText||doc.blocks.map(b=>[b.book,b.unit,b.chapter,b.theme,b.pages].filter(Boolean).join(' — ')).join('\n'),sourceYear:year-1,sourceType:'ano-anterior'};
-    if(index>=0)templates[index]=model;else templates.push(model);
-   }
-  }
+  const vacancies=isManager&&year>=2027?VACANCIES_2027.filter(v=>!assignments.some(a=>belongs(a.items,v))):[];
+  const templates=isManager?(year===2026?CANVA_ROTEIROS:[]):await teacherTemplates(year,member,assignments);
   const allSchedule=scheduleBundle(await read(scheduleKey(year),{items:[]}));
   const schedule=isManager?(allSchedule.items||[]):(allSchedule.items||[]).filter(item=>belongs(assignments,item));
   if(url.searchParams.get('mode')==='template'){
    const grade=gradeOf(url.searchParams.get('grade')),subject=subjectOf(grade,url.searchParams.get('subject')),
      stage=Number(url.searchParams.get('stage')),assessment=testOf(url.searchParams.get('assessment'));
    if(!isManager&&!belongs(assignments,{grade,subject}))return error('Disciplina não autorizada para sua conta.',403);
-   const model=year===2026?CANVA_ROTEIROS.find(t=>t.grade===grade&&t.subject===subject&&t.stage===stage&&t.assessment===assessment):null;
+   const model=(isManager?historicalTemplates(year):templates).find(t=>idFor(t)===idFor({grade,subject,stage,assessment}));
    return {year,model:model||null,source:CANVA_ROTEIROS_ORIGIN};
   }
   if(url.searchParams.get('mode')==='legacy'){
@@ -191,9 +221,9 @@ export async function roteiroAction({role,member,request,url}){
    return {year,source:legacy2026Source,types:supported,
     legacyCounts:year===2026?legacy2026.length:0,canvaCount:templates.length,
     canvaReport:isManager&&year===2026?CANVA_IMPORT_REPORT:null,
-    teacherLinks:isManager?teacherLinks:[],people:isManager?people:[],assignments,selfConfirmed:!isManager&&(await read(assignmentsKey(year,member.id),{})).source==='autocadastro-professor'};
+    teacherLinks:isManager?teacherLinks:[],people:isManager?people:[],assignments,vacancies,selfConfirmed:!isManager&&(await read(assignmentsKey(year,member.id),{})).source==='autocadastro-professor'};
   }
-  return {year,types:supported,profileSegments:isManager?[]:(await read(assignmentsKey(year,member.id),{})).segments||member.segments||[],people:isManager?people:[],assignments,documents,schedule,plans:isManager?allSchedule.plans:[],scheduleRevision:allSchedule.updatedAt||'',
+  return {year,types:supported,vacancies,profileSegments:isManager?[]:(await read(assignmentsKey(year,member.id),{})).segments||member.segments||[],people:isManager?people:[],assignments,documents,schedule,plans:isManager?allSchedule.plans:[],scheduleRevision:allSchedule.updatedAt||'',
    templates:isManager?[]:templates,
    canvaReport:isManager&&year===2026?CANVA_IMPORT_REPORT:null,
    teacherLinks:isManager?teacherLinks:[],
@@ -258,6 +288,7 @@ export async function roteiroAction({role,member,request,url}){
   if(!isManager)return error('Somente a Gestão pode vincular disciplinas aos professores.',403);
   const email=clean(body.email,180).toLowerCase(),people=await roster(),teacher=people.find(p=>p.email.toLowerCase()===email);
   if(!teacher)return error('Cadastre primeiro o professor e seu e-mail na Gestão.',404);
+  if(year>=2027&&!active(teacher))return error('Professor sem vínculo ativo para este ano.',403);
   if(teacher.profile!=='Professor'&&teacher.profile!=='Coordenação')return error('Este colaborador não está cadastrado como professor/coordenador.');
   const proposed=Array.isArray(body.items)?body.items:[],items=[],seen=new Set();
   if(proposed.length>40)return error('Limite de 40 combinações por professor.');
@@ -275,23 +306,22 @@ export async function roteiroAction({role,member,request,url}){
   if(isManager||!member)return error('O roteiro deve ser salvo pela conta individual do professor.',403);
   const items=await assignmentOf(year,member.id),input=body.document||{},grade=gradeOf(input.grade),subject=subjectOf(grade,input.subject);
   if(!belongs(items,{grade,subject}))return error('Cadastre esta série e disciplina em Minhas séries e disciplinas antes de enviar.',403);
-  const docs=await docsOf(year,member.id),id=idFor({...input,grade,subject}),old=docs.find(e=>e.id===id);
-  if(old?.status==='aprovado')return error('Roteiro aprovado. Solicite à Gestão a devolução para editar.',409);
+  const docs=await docsOf(year,member.id),id=idFor({...input,grade,subject}),old=docs.find(e=>idFor(e)===id);
+  if(old?.status==='aprovado'&&input.reopenApproved!==true)return error('Confirme a reabertura do roteiro aprovado para uma nova revisão.',409);
   if(old&&Number(input.revision)!==Number(old.revision))return error('Outra atualização deste roteiro foi salva. Atualize os dados antes de editar.',409);
   if(!old&&docs.length>=400)return error('Limite de roteiros do professor atingido.');
-  const template=year===2026?CANVA_ROTEIROS.find(e=>e.grade===grade&&e.subject===subject&&
-    e.stage===Number(input.stage)&&e.assessment===testOf(input.assessment)):null;
-  const doc=cleanDoc({...input,grade,subject,sourcePage:template?.sourcePage||null},old,member,year);
+  const template=(await teacherTemplates(year,member,items)).find(e=>idFor(e)===idFor({...input,grade,subject}));
+  const doc=cleanDoc({...input,grade,subject,sourcePage:template?.sourcePage||null,sourceYear:template?.sourceYear||null,sourceType:template?.sourceType||null,sourceDesignId:template?.sourceDesignId||null},old,member,year);
   if(!doc)return error('Informe série, disciplina, etapa, modelo e conteúdo.');
   if(doc.error)return error(doc.error);
-  if(old)docs.splice(docs.findIndex(e=>e.id===id),1,doc);else docs.push(doc);
+  if(old)docs.splice(docs.findIndex(e=>idFor(e)===id),1,doc);else docs.push(doc);
   await write(docsKey(year,member.id),{year,items:docs});
   return {ok:true,document:doc};
  }
  if(operation==='review'){
   if(!isManager)return error('Somente a Gestão pode conferir os roteiros.',403);
   const people=await roster(),person=people.find(p=>p.id===uid(body.authorId)),status=clean(body.status,30);
-  if(!person||!['aprovado','devolvido'].includes(status))return error('Professor ou decisão inválidos.');
+  if(!person||(year>=2027&&!active(person))||!['aprovado','devolvido'].includes(status))return error('Professor ou decisão inválidos.');
   const docs=await docsOf(year,person.id),doc=docs.find(d=>d.id===uid(body.documentId));
   if(!doc)return error('Roteiro não encontrado.',404);
   if(doc.status!=='enviado'&&!(status==='devolvido'&&doc.status==='aprovado'))return error('O professor precisa enviar o roteiro antes da aprovação.',409);

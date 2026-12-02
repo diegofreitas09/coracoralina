@@ -9,7 +9,8 @@
  const opt=(items,chosen,placeholder='Selecione')=>'<option value="">'+esc(placeholder)+'</option>'+items.map(s=>'<option '+(s===chosen?'selected ':'')+'value="'+esc(s)+'">'+esc(s)+'</option>').join('');
  const label=(name,value,type='text',required=false)=>'<label>'+esc(name)+'<input name="'+esc(value)+'" type="'+type+'" '+(required?'required ':'')+'maxlength="180"></label>';
  const blank=()=>({book:'',unit:'',chapter:'',theme:'',pages:''});
- const idFor=x=>[x.stage,String(x.assessment).toUpperCase(),String(x.grade).toUpperCase(),String(x.subject).toUpperCase()].join('|');
+ const keyText=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
+ const idFor=x=>[x.stage,keyText(x.assessment),keyText(x.grade),keyText(x.subject)==='EDUACAO FISICA'?'EDUCACAO FISICA':keyText(x.subject)].join('|');
  const byDate=(a,b)=>a.date.localeCompare(b.date)||a.grade.localeCompare(b.grade,'pt-BR')||(a.order||0)-(b.order||0);
  const safeFileName=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,70);
  const sourceUrl='https://docs.google.com/spreadsheets/d/1Jiy-g9kC7BJ6lR5Hh5cfgBJSAHmdZDS2BwjqIr0WOOc/edit';
@@ -22,7 +23,7 @@
  async function fetchData(s){const answer=await api(s,undefined);
   s.types=answer.types;s.profileSegments=answer.profileSegments||[];s.people=answer.people||[];s.assignments=answer.assignments||[];s.documents=answer.documents||[];
   s.plans=answer.plans||[];s.scheduleRevision=answer.scheduleRevision||'';if(!s.planId&&s.plans.length)s.planId=s.plans[0].id;s.schedule=answer.schedule||[];s.composite=answer.composite||[];s.loaded=true;
-  s.templates=answer.templates||[];s.teacherLinks=answer.teacherLinks||[];
+  s.templates=answer.templates||[];s.teacherLinks=answer.teacherLinks||[];s.vacancies=answer.vacancies||[];
   s.canvaReport=answer.canvaReport||null;s.canvaSource=answer.canvaSource||null;
   if(!s.grade)s.grade=s.role==='equipe'&&s.assignments.length?s.assignments[0].grade:'6º ano';
   s.subject=currentSubject(s);
@@ -42,17 +43,19 @@
   return unique([...s.profileSegments.filter(x=>config[x]),...Object.keys(config).filter(segment=>s.assignments.some(x=>config[segment].includes(x.grade)))]);
  }
  function selfAssignmentForm(s){
-  const items=s.selfPending||s.assignments,config=s.types.segments||{},selected=selectedSegments(s);
-  return '<section class="cr-card"><h3>Meus segmentos, turmas e disciplinas · '+s.year+'</h3><p>Os segmentos cadastrados no seu perfil já aparecem marcados. Você pode atuar em mais de um segmento e em disciplinas diferentes.</p>'+
-   '<fieldset class="cr-segments"><legend>1. Em quais segmentos você leciona?</legend>'+Object.keys(config).map(segment=>'<label><input type="checkbox" data-self-segment="'+esc(segment)+'" '+(selected.includes(segment)?'checked':'')+'> '+esc(segment)+'</label>').join('')+'</fieldset>'+
-   selected.map(segment=>{
-    const chosen=(s.selfGrades||{})[segment]||[],subjects=chosen.length?(s.types.subjectsByGrade[chosen[0]]||[]).filter(subject=>chosen.every(grade=>(s.types.subjectsByGrade[grade]||[]).includes(subject))):[];
-    return '<fieldset class="cr-segments"><legend>'+esc(segment)+'</legend><p>2. Marque uma ou mais turmas para esta disciplina.</p>'+config[segment].map(grade=>'<label><input type="checkbox" data-self-grade="'+esc(grade)+'" data-segment="'+esc(segment)+'" '+(chosen.includes(grade)?'checked':'')+'> '+esc(grade)+'</label>').join('')+
-     '<label>3. Disciplina dessas turmas<select data-self-subject="'+esc(segment)+'">'+opt(subjects,(s.selfSubjects||{})[segment]||subjects[0],chosen.length?'Escolha a disciplina':'Selecione as turmas primeiro')+'</select></label>'+
-     '<p class="cr-help">A lista mostra as disciplinas disponíveis nas turmas marcadas. Para outra disciplina, escolha suas respectivas turmas e adicione novamente.</p><button type="button" class="cr-btn" data-self-add="'+esc(segment)+'" '+(!chosen.length?'disabled':'')+'>Adicionar disciplina às turmas marcadas</button></fieldset>';
-   }).join('')+
+  const items=s.selfPending||s.assignments,config=s.types.subjectsByGrade||{},subjects=unique(Object.values(config).flat()).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const subject=s.selfSubject||'',grades=s.selfSelectedGrades||[],eligible=Object.keys(config).filter(g=>config[g].includes(subject));
+  return '<section class="cr-card"><h3>Minhas disciplinas e turmas · '+s.year+'</h3><p>Selecione a disciplina e marque todas as turmas em que leciona. Os modelos históricos serão carregados para revisão.</p>'+
+   '<label>1. Disciplina<select id="crSelfSubject">'+opt(subjects,subject,'Escolha a disciplina')+'</select></label>'+
+   '<fieldset class="cr-segments"><legend>2. Turmas em que leciona</legend>'+(eligible.length?eligible.map(g=>'<label><input type="checkbox" data-self-grade="'+esc(g)+'" '+(grades.includes(g)?'checked':'')+'> '+esc(g)+'</label>').join(''):'<p>Selecione a disciplina primeiro.</p>')+'</fieldset>'+
+   '<button type="button" id="crSelfAll" class="cr-btn" '+(!eligible.length?'disabled':'')+'>Selecionar / desmarcar todas</button> <button type="button" id="crSelfAdd" class="cr-btn" '+(!grades.length?'disabled':'')+'>Adicionar outra disciplina</button>'+
    '<h4>Minhas atribuições</h4><div>'+items.map((x,i)=>'<p>'+esc(x.grade)+' · '+esc(x.subject)+' <button type="button" data-self-remove="'+i+'">Retirar</button></p>').join('')+'</div>'+
-   '<button type="button" id="crSelfSave" class="cr-btn primary">Confirmar segmentos, turmas e carregar roteiros</button></section>';
+   '<button type="button" id="crSelfSave" class="cr-btn primary">Iniciar roteiro de '+s.year+'</button></section>';
+ }
+ function pendingSelection(s){
+  const result=[...(s.selfPending||s.assignments)],subject=s.selfSubject||'';
+  for(const grade of (s.selfSelectedGrades||[]))if((s.types.subjectsByGrade[grade]||[]).includes(subject)&&!result.some(x=>x.grade===grade&&x.subject===subject))result.push({grade,subject});
+  return result;
  }
  function teacherForm(s){
   const grades=unique(s.assignments.map(x=>x.grade)),chosen=grades.includes(s.grade)?s.grade:grades[0];
@@ -65,15 +68,15 @@
   const parts=s.editorParts||doc?.blocks||[blank()];
   const original=s.editorSourceText??doc?.sourceText??template?.rawText??'';
   const list=s.documents.slice().sort((a,b)=>Number(a.stage)-Number(b.stage)||a.grade.localeCompare(b.grade));
-  return '<div class="cr-grid"><section class="cr-card"><h3>Verificar e editar roteiro</h3><p class="cr-help">Os roteiros do ano anterior e do acervo Canva são referências para revisão. Escolha a etapa, o modelo da prova e confira o texto antes de enviar. Os campos abaixo permitem detalhar livro, unidade, capítulo, temas e páginas.</p>'+
+  return '<div class="cr-grid"><section class="cr-card"><h3>Iniciar / editar roteiro</h3><p class="cr-help">Os roteiros do ano anterior e do acervo Canva são referências para revisão. Escolha a etapa, o modelo da prova e confira o texto antes de enviar. Os campos abaixo permitem detalhar livro, unidade, capítulo, temas e páginas.</p>'+
    '<div class="cr-actions">'+[1,2,3,4].map(n=>'<button type="button" data-choose-stage="'+n+'" class="cr-btn '+(Number(s.stage)===n?'primary':'')+'">'+n+'ª etapa</button>').join('')+'</div><form id="crEditorForm"><div class="cr-fields">'+
    '<label>Série/turma<select id="crGrade">'+opt(grades,chosen)+'</select></label>'+
    '<label>Disciplina<select id="crSubject">'+opt(subs,subject)+'</select></label>'+
    '<label>Etapa<select id="crStage">'+stageSelect(s.stage||1)+'</select></label>'+
    '<label>Modelo de avaliação<select id="crAssessment">'+opt(s.types?.tests||types,s.assessment||'AP2')+'</select></label></div>'+
-   '<div class="cr-canva-source"><div class="cr-source-heading"><strong>Roteiro original do Canva</strong>'+
-   (template?'<small>Referência de '+(template.sourceYear||template.year||2026)+(template.sourcePage?' · página '+template.sourcePage:'')+' · revisar para '+s.year+'</small>':
-    '<small>Não há modelo preenchido do Canva para esta combinação. Comece um roteiro novo.</small>')+
+   '<div class="cr-canva-source"><div class="cr-source-heading"><strong>Roteiro de referência para '+s.year+'</strong>'+
+   (template?'<small>'+esc(template.sourceType==='planilha-historica'?'Planilha histórica':template.sourceType==='ano-anterior'?'Roteiro do ano anterior':'Canva')+' · referência de '+(template.sourceYear||template.year||2026)+(template.sourcePage?' · página '+template.sourcePage:'')+' · revisar para '+s.year+'</small>':
+    '<small>Não há modelo histórico para esta combinação. Comece um roteiro novo.</small>')+
    '</div><label>Texto completo para conferência e edição<textarea id="crCanvaText" rows="9" maxlength="9000" placeholder="O roteiro do Canva aparecerá aqui quando existir nesta etapa e disciplina.">'+esc(original)+'</textarea></label>'+
    '<p>Não é necessário reescrever o texto. Confira e ajuste o roteiro herdado; ele não será enviado automaticamente.</p></div>'+
    '<div class="cr-editor-title"><h4>Detalhamento por unidade/capítulo (opcional para o texto original revisado)</h4><button type="button" class="cr-small" id="crAddBlock">+ Acrescentar capítulo</button></div>'+
@@ -87,14 +90,14 @@
    '<label>Observação adicional (opcional)<textarea name="instructions" id="crInstructions" rows="2" maxlength="1800">'+esc(s.editorInstructions??doc?.instructions??'')+'</textarea></label>'+
    '<label class="cr-source-confirm"><input type="checkbox" id="crConfirmCanva"> Conferi o conteúdo, as páginas e a etapa e autorizo o envio deste roteiro à Gestão.</label>'+
    '<div class="cr-actions"><button class="cr-btn" id="crSaveDraft" type="submit" data-submit-status="rascunho">Salvar rascunho</button>'+
-   '<button class="cr-btn primary" type="submit" data-submit-status="enviado">Enviar para Gestão</button></div>'+
+   '<button class="cr-btn primary" type="submit" data-submit-status="enviado">'+(doc&&doc.status!=='rascunho'?'Salvar e reenviar à Coordenação':'Salvar e enviar à Coordenação')+'</button></div>'+
    '<p class="cr-help">Status atual: '+statusBadge(doc?.status||(template?'modelo-canva-pendente':''))+
    ' · O conteúdo do Canva é uma proposta de roteiro até o professor salvar, enviar e a Gestão aprovar.</p></form>'+
    '<div class="cr-source"><button type="button" id="crLoadLegacy" class="cr-small">Consultar modelo histórico de 2026</button>'+
    '<p>A referência antiga não substitui o conteúdo revisado. A autoria de 2026 não está identificada na planilha.</p><div id="crLegacyView"></div></div></section>'+
    '<section class="cr-card"><h3>Meus roteiros</h3><div class="cr-mini-list">'+(list.length?list.map(x=>
     '<div><strong>'+esc(x.grade)+' · '+esc(x.subject)+'</strong><small>'+x.stage+'ª etapa · '+esc(x.assessment)+' · '+fmt(x.updatedAt?.slice(0,10))+'</small>'+statusBadge(x.status)+'</div>').join(''):'<p>Nenhum roteiro salvo. Comece pelo formulário.</p>')+
-    '</div><div class="cr-notice">A Coordenação recebe automaticamente o roteiro enviado. Se precisar fazer ajustes depois da aprovação, solicite a devolução pela Gestão.</div></section></div>';
+    '</div><div class="cr-notice">A Coordenação recebe automaticamente o roteiro enviado. Se precisar corrigir, salve e reenvie. Um roteiro aprovado voltará para conferência quando for alterado.</div></section></div>';
  }
  function activePlan(s){return (s.plans||[]).find(p=>p.id===s.planId)}
  function planRows(s){return (s.composite||[]).filter(r=>r.planId===s.planId)}
@@ -137,8 +140,8 @@
    '<ul>'+p.pending.map(x=>'<li><b>'+esc(x.teacher.name)+'</b> · '+esc(x.row.subject)+' · '+(x.status==='devolvido'?'Devolvido para correção':x.status==='rascunho'?'Rascunho, ainda não enviado':'Não enviado')+'</li>').join('')+p.unassigned.map(x=>'<li>'+esc(x.subject)+' · aguardando autocadastro de um professor nesta série.</li>').join('')+'</ul><p class="cr-help">Os números consideram as disciplinas deste cronograma e os vínculos salvos pelos professores. Atualização automática a cada 30 segundos fora da edição.</p></section>';
  }
  function documentList(s){
-  const chosen=activePlan(s);const docs=s.documents.filter(d=>d.status!=='rascunho'&&(!chosen||(d.grade===chosen.grade&&d.assessment===chosen.assessment&&d.stage===chosen.stage))).slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-  return '<section class="cr-card"><h3>2. Roteiros recebidos dos professores</h3>'+
+  const docs=s.documents.filter(d=>d.status!=='rascunho').slice().sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+  return '<section class="cr-card"><h3>Roteiros recebidos dos professores · ano completo</h3>'+
    '<p class="cr-help">Aprovar permite a inclusão no material final. Devolver solicita correções mantendo a autoria e o histórico do roteiro.</p>'+
    (docs.length?'<div class="cr-documents">'+docs.map(d=>'<article><div class="cr-document-top"><div><strong>'+esc(d.grade)+' · '+esc(d.subject)+'</strong>'+
     '<small>'+esc(d.authorName)+' · '+d.stage+'ª etapa · '+esc(d.assessment)+'</small></div>'+statusBadge(d.status)+'</div>'+
@@ -171,7 +174,26 @@
     '</article>').join(''):'<div class="cr-empty">Cadastre o cronograma acima para formar os roteiros automaticamente.</div>')+'</div>'+
     '</section>';
  }
-function managerForm(s){return planBuilder(s)+progressView(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
+function annualProgress(s){
+ const people=(s.people||[]).filter(p=>['Professor','Coordenação'].includes(p.profile)&&p.status!=='Desativado');
+ const rows=people.map(p=>{
+  const items=(s.assignments||[]).find(a=>a.teacher.id===p.id)?.items||[],docs=(s.documents||[]).filter(d=>d.authorId===p.id);
+  const tasks=items.flatMap(a=>[1,2,3,4].flatMap(stage=>['AP2','AD'].map(assessment=>({...a,stage,assessment}))));
+  const pending=tasks.filter(t=>!docs.some(d=>idFor(d)===idFor(t)&&['enviado','aprovado'].includes(d.status)));
+  return {person:p,items,docs,tasks,pending};
+ });
+ return {rows,registered:rows.filter(r=>r.items.length).length,expected:rows.reduce((n,r)=>n+r.tasks.length,0),pending:rows.reduce((n,r)=>n+r.pending.length,0)};
+}
+function annualView(s){
+ const p=annualProgress(s),all=p.rows.flatMap(r=>r.docs);
+ const vacancies=s.vacancies||[];
+ return '<section class="cr-card"><h3>Acompanhamento anual da equipe · '+s.year+'</h3><p>Independente dos cronogramas. Modelos históricos não contam como envios. Previsão: AP2 e AD das quatro etapas por atribuição.</p><div class="cr-progress-grid">'+[
+ [p.registered,'Professores com turmas'],[p.rows.length-p.registered,'Sem atribuições'],[all.filter(d=>d.status==='rascunho').length,'Rascunhos'],[all.filter(d=>d.status==='enviado').length,'Enviados para análise'],[all.filter(d=>d.status==='aprovado').length,'Aprovados'],[all.filter(d=>d.status==='devolvido').length,'Devolvidos'],[p.pending,'Entregas previstas pendentes']].map(([n,t])=>'<div><strong>'+n+'</strong><span>'+t+'</span></div>').join('')+'</div>'+
+ (s.year>=2027?'<details open><summary>Disciplinas em aberto · '+vacancies.length+'</summary>'+(vacancies.length?vacancies.map(v=>'<p>'+esc(v.grade)+' · '+esc(v.subject)+' — aguardando professor</p>').join(''):'<p>Todas as vagas previstas possuem vínculo ativo.</p>')+'</details>':'')+
+ p.rows.map(r=>'<details><summary>'+esc(r.person.name)+' · '+r.items.length+' vínculo(s) · '+r.pending.length+' pendência(s)</summary>'+
+ (r.items.length?r.items.map(a=>'<p><strong>'+esc(a.grade)+' · '+esc(a.subject)+'</strong></p>'+[1,2,3,4].map(stage=>'<p>'+stage+'ª etapa · '+['AP2','AD'].map(assessment=>esc(assessment)+' '+statusBadge(r.docs.find(d=>idFor(d)===idFor({...a,stage,assessment}))?.status)).join(' · ')+'</p>').join('')).join(''):'<p>Professor ainda não confirmou turmas e disciplinas neste ano.</p>')+'</details>').join('')+'</section>';
+}
+function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
  function render(s){
   s.host.innerHTML=header(s)+alert(s)+(s.role==='gestao'?managerForm(s):selfAssignmentForm(s)+teacherForm(s))+
    '<footer class="cr-footer"><button type="button" id="crReload" class="cr-small">Atualizar dados</button>'+
@@ -198,29 +220,18 @@ function managerForm(s){return planBuilder(s)+progressView(s)+'<div class="cr-gr
   const $=q=>s.host.querySelector(q);
   $('#crReload')?.addEventListener('click',()=>void reload(s).catch(e=>err(s,e)));
   $('#crWorkYear')?.addEventListener('change',async e=>{
-   s.year=Number(e.target.value);s.loaded=false;s.grade='';s.subject='';s.selfPending=null;s.selfSegments=null;s.selfGrades={};s.selfSubjects={};s.planDraft=null;s.planId='';s.pendingSchedule=null;s.pendingAssignments=null;s.editorParts=null;s.editorSourceText=null;s.editorInstructions=null;
+   s.year=Number(e.target.value);s.loaded=false;s.grade='';s.subject='';s.selfPending=null;s.selfSegments=null;s.selfGrades={};s.selfSubjects={};s.selfSubject='';s.selfSelectedGrades=[];s.planDraft=null;s.planId='';s.pendingSchedule=null;s.pendingAssignments=null;s.editorParts=null;s.editorSourceText=null;s.editorInstructions=null;
    try{await fetchData(s);render(s)}catch(e){err(s,e)}
   });
   if(s.role==='equipe'){
-   s.host.querySelectorAll('[data-self-segment]').forEach(box=>box.onchange=()=>{
-    readPartForm(s);s.selfSegments=[...s.host.querySelectorAll('[data-self-segment]:checked')].map(x=>x.dataset.selfSegment);
-    const allowed=s.selfSegments.flatMap(x=>s.types.segments[x]);s.selfPending=(s.selfPending||s.assignments).filter(x=>allowed.includes(x.grade));render(s);
-   });
-   s.host.querySelectorAll('[data-self-grade]').forEach(box=>box.onchange=()=>{
-    readPartForm(s);const segment=box.dataset.segment;s.selfGrades=s.selfGrades||{};
-    s.selfGrades[segment]=[...s.host.querySelectorAll('[data-self-grade]:checked')].filter(x=>x.dataset.segment===segment).map(x=>x.dataset.selfGrade);render(s);
-   });
-   s.host.querySelectorAll('[data-self-subject]').forEach(select=>select.onchange=()=>{s.selfSubjects=s.selfSubjects||{};s.selfSubjects[select.dataset.selfSubject]=select.value;});
-   s.host.querySelectorAll('[data-self-add]').forEach(btn=>btn.onclick=()=>{
-    readPartForm(s);const segment=btn.dataset.selfAdd,grades=(s.selfGrades||{})[segment]||[];
-    const subject=[...s.host.querySelectorAll('[data-self-subject]')].find(x=>x.dataset.selfSubject===segment)?.value;
-    if(!subject||!grades.length)return;const items=s.selfPending||[...s.assignments];
-    for(const grade of grades)if(!items.some(x=>x.grade===grade&&x.subject===subject))items.push({grade,subject});
-    s.selfPending=items;render(s);
-   });
+   $('#crSelfSubject')?.addEventListener('change',e=>{readPartForm(s);s.selfSubject=e.target.value;s.selfSelectedGrades=[];render(s)});
+   s.host.querySelectorAll('[data-self-grade]').forEach(box=>box.onchange=()=>{readPartForm(s);s.selfSelectedGrades=[...s.host.querySelectorAll('[data-self-grade]:checked')].map(x=>x.dataset.selfGrade);render(s)});
+   $('#crSelfAll')?.addEventListener('click',()=>{readPartForm(s);const eligible=Object.keys(s.types.subjectsByGrade).filter(g=>s.types.subjectsByGrade[g].includes(s.selfSubject));s.selfSelectedGrades=(s.selfSelectedGrades||[]).length===eligible.length?[]:eligible;render(s)});
+   $('#crSelfAdd')?.addEventListener('click',()=>{readPartForm(s);s.selfPending=pendingSelection(s);s.selfSubject='';s.selfSelectedGrades=[];render(s)});
    s.host.querySelectorAll('[data-self-remove]').forEach(btn=>btn.onclick=()=>{readPartForm(s);s.selfPending=(s.selfPending||s.assignments).filter((_,i)=>i!==Number(btn.dataset.selfRemove));render(s)});
    $('#crSelfSave')?.addEventListener('click',async()=>{
-    try{await send(s,'selfAssign',{items:s.selfPending||s.assignments,segments:selectedSegments(s)});s.selfPending=null;s.editorParts=null;s.editorSourceText=null;s.editorInstructions=null;await fetchData(s);s.message='Turmas cadastradas. Escolha uma das quatro etapas para revisar e encaminhar seus roteiros.';render(s)}catch(e){err(s,e)}
+    const items=pendingSelection(s),segments=Object.keys(s.types.segments).filter(segment=>items.some(a=>s.types.segments[segment].includes(a.grade)));const first=items.find(a=>a.subject===s.selfSubject&&(s.selfSelectedGrades||[]).includes(a.grade))||items[0];
+    try{await send(s,'selfAssign',{items,segments});s.selfPending=null;s.selfSegments=null;s.selfSubject='';s.selfSelectedGrades=[];s.editorParts=null;s.editorSourceText=null;s.editorInstructions=null;await fetchData(s);if(first){s.grade=first.grade;s.subject=first.subject;}s.message='Turmas cadastradas em '+s.year+'. Confira e edite o modelo abaixo.';render(s);s.host.querySelector('#crEditorForm')?.scrollIntoView?.({behavior:'smooth',block:'start'})}catch(e){err(s,e)}
    });
    s.host.querySelectorAll('[data-choose-stage]').forEach(btn=>btn.onclick=()=>{s.stage=Number(btn.dataset.chooseStage);s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s)});
    $('#crGrade')?.addEventListener('change',()=>{readPartForm(s);s.grade=$('#crGrade').value;s.subject='';s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s)});
@@ -244,7 +255,8 @@ function managerForm(s){return planBuilder(s)+progressView(s)+'<div class="cr-gr
      blocks:s.editorParts,instructions:s.editorInstructions,sourceText:s.editorSourceText,
      confirmed:status==='enviado'&&confirmed,status};
     const old=s.documents.find(x=>idFor(x)===idFor(input));input.revision=old?.revision||0;
-    try{await send(s,'save',{document:input});s.message=status==='enviado'?'Roteiro encaminhado com sucesso à Gestão, identificado com seu nome. Aguarde a conferência.':'Rascunho salvo na sua conta.';
+    if(old?.status==='aprovado'){if(!confirm('A alteração substituirá a versão aprovada e exigirá nova conferência da Coordenação. Continuar?'))return;input.reopenApproved=true;}
+    try{await send(s,'save',{document:input});s.message=status==='enviado'?(old?'Roteiro atualizado e reenviado à Coordenação.':'Roteiro encaminhado à Coordenação, identificado com seu nome.'):'Rascunho salvo na sua conta.';
      await fetchData(s);s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s);}
     catch(e){s.message=e.message;render(s)}
    });
@@ -423,5 +435,5 @@ function managerForm(s){return planBuilder(s)+progressView(s)+'<div class="cr-gr
   try{await fetchData(s);render(s);if(role==='gestao'){s.timer=setInterval(async()=>{if(!host.isConnected){clearInterval(s.timer);return;}if(s.planDraft||document.hidden||s.refreshing)return;s.refreshing=true;try{await fetchData(s);render(s)}catch{}finally{s.refreshing=false}},30000);}}catch(e){host.innerHTML='<div class="cr-error">Não foi possível acessar os roteiros: '+esc(e.message)+
    '<p>Confirme seu login individual e atualize a página.</p></div>'}
  }
- window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,planDays};
+ window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,annualProgress,planDays};
 })();
