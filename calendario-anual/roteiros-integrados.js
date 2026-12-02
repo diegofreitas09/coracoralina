@@ -9,7 +9,8 @@
  const opt=(items,chosen,placeholder='Selecione')=>'<option value="">'+esc(placeholder)+'</option>'+items.map(s=>'<option '+(s===chosen?'selected ':'')+'value="'+esc(s)+'">'+esc(s)+'</option>').join('');
  const label=(name,value,type='text',required=false)=>'<label>'+esc(name)+'<input name="'+esc(value)+'" type="'+type+'" '+(required?'required ':'')+'maxlength="180"></label>';
  const blank=()=>({book:'',unit:'',chapter:'',theme:'',pages:''});
- const idFor=x=>[x.stage,String(x.assessment).toUpperCase(),String(x.grade).toUpperCase(),String(x.subject).toUpperCase()].join('|');
+ const keyText=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
+ const idFor=x=>[x.stage,keyText(x.assessment),keyText(x.grade),keyText(x.subject)==='EDUACAO FISICA'?'EDUCACAO FISICA':keyText(x.subject)].join('|');
  const byDate=(a,b)=>a.date.localeCompare(b.date)||a.grade.localeCompare(b.grade,'pt-BR')||(a.order||0)-(b.order||0);
  const safeFileName=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,70);
  const sourceUrl='https://docs.google.com/spreadsheets/d/1Jiy-g9kC7BJ6lR5Hh5cfgBJSAHmdZDS2BwjqIr0WOOc/edit';
@@ -22,7 +23,7 @@
  async function fetchData(s){const answer=await api(s,undefined);
   s.types=answer.types;s.profileSegments=answer.profileSegments||[];s.people=answer.people||[];s.assignments=answer.assignments||[];s.documents=answer.documents||[];
   s.plans=answer.plans||[];s.scheduleRevision=answer.scheduleRevision||'';if(!s.planId&&s.plans.length)s.planId=s.plans[0].id;s.schedule=answer.schedule||[];s.composite=answer.composite||[];s.loaded=true;
-  s.templates=answer.templates||[];s.teacherLinks=answer.teacherLinks||[];
+  s.templates=answer.templates||[];s.teacherLinks=answer.teacherLinks||[];s.vacancies=answer.vacancies||[];
   s.canvaReport=answer.canvaReport||null;s.canvaSource=answer.canvaSource||null;
   if(!s.grade)s.grade=s.role==='equipe'&&s.assignments.length?s.assignments[0].grade:'6º ano';
   s.subject=currentSubject(s);
@@ -49,7 +50,7 @@
    '<fieldset class="cr-segments"><legend>2. Turmas em que leciona</legend>'+(eligible.length?eligible.map(g=>'<label><input type="checkbox" data-self-grade="'+esc(g)+'" '+(grades.includes(g)?'checked':'')+'> '+esc(g)+'</label>').join(''):'<p>Selecione a disciplina primeiro.</p>')+'</fieldset>'+
    '<button type="button" id="crSelfAll" class="cr-btn" '+(!eligible.length?'disabled':'')+'>Selecionar / desmarcar todas</button> <button type="button" id="crSelfAdd" class="cr-btn" '+(!grades.length?'disabled':'')+'>Adicionar outra disciplina</button>'+
    '<h4>Minhas atribuições</h4><div>'+items.map((x,i)=>'<p>'+esc(x.grade)+' · '+esc(x.subject)+' <button type="button" data-self-remove="'+i+'">Retirar</button></p>').join('')+'</div>'+
-   '<button type="button" id="crSelfSave" class="cr-btn primary">Salvar turmas e carregar roteiros de '+s.year+'</button></section>';
+   '<button type="button" id="crSelfSave" class="cr-btn primary">Iniciar roteiro de '+s.year+'</button></section>';
  }
  function pendingSelection(s){
   const result=[...(s.selfPending||s.assignments)],subject=s.selfSubject||'';
@@ -67,7 +68,7 @@
   const parts=s.editorParts||doc?.blocks||[blank()];
   const original=s.editorSourceText??doc?.sourceText??template?.rawText??'';
   const list=s.documents.slice().sort((a,b)=>Number(a.stage)-Number(b.stage)||a.grade.localeCompare(b.grade));
-  return '<div class="cr-grid"><section class="cr-card"><h3>Verificar e editar roteiro</h3><p class="cr-help">Os roteiros do ano anterior e do acervo Canva são referências para revisão. Escolha a etapa, o modelo da prova e confira o texto antes de enviar. Os campos abaixo permitem detalhar livro, unidade, capítulo, temas e páginas.</p>'+
+  return '<div class="cr-grid"><section class="cr-card"><h3>Iniciar / editar roteiro</h3><p class="cr-help">Os roteiros do ano anterior e do acervo Canva são referências para revisão. Escolha a etapa, o modelo da prova e confira o texto antes de enviar. Os campos abaixo permitem detalhar livro, unidade, capítulo, temas e páginas.</p>'+
    '<div class="cr-actions">'+[1,2,3,4].map(n=>'<button type="button" data-choose-stage="'+n+'" class="cr-btn '+(Number(s.stage)===n?'primary':'')+'">'+n+'ª etapa</button>').join('')+'</div><form id="crEditorForm"><div class="cr-fields">'+
    '<label>Série/turma<select id="crGrade">'+opt(grades,chosen)+'</select></label>'+
    '<label>Disciplina<select id="crSubject">'+opt(subs,subject)+'</select></label>'+
@@ -89,14 +90,14 @@
    '<label>Observação adicional (opcional)<textarea name="instructions" id="crInstructions" rows="2" maxlength="1800">'+esc(s.editorInstructions??doc?.instructions??'')+'</textarea></label>'+
    '<label class="cr-source-confirm"><input type="checkbox" id="crConfirmCanva"> Conferi o conteúdo, as páginas e a etapa e autorizo o envio deste roteiro à Gestão.</label>'+
    '<div class="cr-actions"><button class="cr-btn" id="crSaveDraft" type="submit" data-submit-status="rascunho">Salvar rascunho</button>'+
-   '<button class="cr-btn primary" type="submit" data-submit-status="enviado">Salvar e enviar à Gestão</button></div>'+
+   '<button class="cr-btn primary" type="submit" data-submit-status="enviado">'+(doc&&doc.status!=='rascunho'?'Salvar e reenviar à Coordenação':'Salvar e enviar à Coordenação')+'</button></div>'+
    '<p class="cr-help">Status atual: '+statusBadge(doc?.status||(template?'modelo-canva-pendente':''))+
    ' · O conteúdo do Canva é uma proposta de roteiro até o professor salvar, enviar e a Gestão aprovar.</p></form>'+
    '<div class="cr-source"><button type="button" id="crLoadLegacy" class="cr-small">Consultar modelo histórico de 2026</button>'+
    '<p>A referência antiga não substitui o conteúdo revisado. A autoria de 2026 não está identificada na planilha.</p><div id="crLegacyView"></div></div></section>'+
    '<section class="cr-card"><h3>Meus roteiros</h3><div class="cr-mini-list">'+(list.length?list.map(x=>
     '<div><strong>'+esc(x.grade)+' · '+esc(x.subject)+'</strong><small>'+x.stage+'ª etapa · '+esc(x.assessment)+' · '+fmt(x.updatedAt?.slice(0,10))+'</small>'+statusBadge(x.status)+'</div>').join(''):'<p>Nenhum roteiro salvo. Comece pelo formulário.</p>')+
-    '</div><div class="cr-notice">A Coordenação recebe automaticamente o roteiro enviado. Se precisar fazer ajustes depois da aprovação, solicite a devolução pela Gestão.</div></section></div>';
+    '</div><div class="cr-notice">A Coordenação recebe automaticamente o roteiro enviado. Se precisar corrigir, salve e reenvie. Um roteiro aprovado voltará para conferência quando for alterado.</div></section></div>';
  }
  function activePlan(s){return (s.plans||[]).find(p=>p.id===s.planId)}
  function planRows(s){return (s.composite||[]).filter(r=>r.planId===s.planId)}
@@ -185,8 +186,10 @@ function annualProgress(s){
 }
 function annualView(s){
  const p=annualProgress(s),all=p.rows.flatMap(r=>r.docs);
+ const vacancies=s.vacancies||[];
  return '<section class="cr-card"><h3>Acompanhamento anual da equipe · '+s.year+'</h3><p>Independente dos cronogramas. Modelos históricos não contam como envios. Previsão: AP2 e AD das quatro etapas por atribuição.</p><div class="cr-progress-grid">'+[
  [p.registered,'Professores com turmas'],[p.rows.length-p.registered,'Sem atribuições'],[all.filter(d=>d.status==='rascunho').length,'Rascunhos'],[all.filter(d=>d.status==='enviado').length,'Enviados para análise'],[all.filter(d=>d.status==='aprovado').length,'Aprovados'],[all.filter(d=>d.status==='devolvido').length,'Devolvidos'],[p.pending,'Entregas previstas pendentes']].map(([n,t])=>'<div><strong>'+n+'</strong><span>'+t+'</span></div>').join('')+'</div>'+
+ (s.year>=2027?'<details open><summary>Disciplinas em aberto · '+vacancies.length+'</summary>'+(vacancies.length?vacancies.map(v=>'<p>'+esc(v.grade)+' · '+esc(v.subject)+' — aguardando professor</p>').join(''):'<p>Todas as vagas previstas possuem vínculo ativo.</p>')+'</details>':'')+
  p.rows.map(r=>'<details><summary>'+esc(r.person.name)+' · '+r.items.length+' vínculo(s) · '+r.pending.length+' pendência(s)</summary>'+
  (r.items.length?r.items.map(a=>'<p><strong>'+esc(a.grade)+' · '+esc(a.subject)+'</strong></p>'+[1,2,3,4].map(stage=>'<p>'+stage+'ª etapa · '+['AP2','AD'].map(assessment=>esc(assessment)+' '+statusBadge(r.docs.find(d=>idFor(d)===idFor({...a,stage,assessment}))?.status)).join(' · ')+'</p>').join('')).join(''):'<p>Professor ainda não confirmou turmas e disciplinas neste ano.</p>')+'</details>').join('')+'</section>';
 }
@@ -227,8 +230,8 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
    $('#crSelfAdd')?.addEventListener('click',()=>{readPartForm(s);s.selfPending=pendingSelection(s);s.selfSubject='';s.selfSelectedGrades=[];render(s)});
    s.host.querySelectorAll('[data-self-remove]').forEach(btn=>btn.onclick=()=>{readPartForm(s);s.selfPending=(s.selfPending||s.assignments).filter((_,i)=>i!==Number(btn.dataset.selfRemove));render(s)});
    $('#crSelfSave')?.addEventListener('click',async()=>{
-    const items=pendingSelection(s),segments=Object.keys(s.types.segments).filter(segment=>items.some(a=>s.types.segments[segment].includes(a.grade)));
-    try{await send(s,'selfAssign',{items,segments});s.selfPending=null;s.selfSegments=null;s.selfSubject='';s.selfSelectedGrades=[];s.editorParts=null;s.editorSourceText=null;s.editorInstructions=null;await fetchData(s);s.message='Turmas cadastradas em '+s.year+'. Os modelos históricos estão disponíveis para revisão.';render(s)}catch(e){err(s,e)}
+    const items=pendingSelection(s),segments=Object.keys(s.types.segments).filter(segment=>items.some(a=>s.types.segments[segment].includes(a.grade)));const first=items.find(a=>a.subject===s.selfSubject&&(s.selfSelectedGrades||[]).includes(a.grade))||items[0];
+    try{await send(s,'selfAssign',{items,segments});s.selfPending=null;s.selfSegments=null;s.selfSubject='';s.selfSelectedGrades=[];s.editorParts=null;s.editorSourceText=null;s.editorInstructions=null;await fetchData(s);if(first){s.grade=first.grade;s.subject=first.subject;}s.message='Turmas cadastradas em '+s.year+'. Confira e edite o modelo abaixo.';render(s);s.host.querySelector('#crEditorForm')?.scrollIntoView?.({behavior:'smooth',block:'start'})}catch(e){err(s,e)}
    });
    s.host.querySelectorAll('[data-choose-stage]').forEach(btn=>btn.onclick=()=>{s.stage=Number(btn.dataset.chooseStage);s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s)});
    $('#crGrade')?.addEventListener('change',()=>{readPartForm(s);s.grade=$('#crGrade').value;s.subject='';s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s)});
@@ -252,7 +255,8 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
      blocks:s.editorParts,instructions:s.editorInstructions,sourceText:s.editorSourceText,
      confirmed:status==='enviado'&&confirmed,status};
     const old=s.documents.find(x=>idFor(x)===idFor(input));input.revision=old?.revision||0;
-    try{await send(s,'save',{document:input});s.message=status==='enviado'?'Roteiro encaminhado com sucesso à Gestão, identificado com seu nome. Aguarde a conferência.':'Rascunho salvo na sua conta.';
+    if(old?.status==='aprovado'){if(!confirm('A alteração substituirá a versão aprovada e exigirá nova conferência da Coordenação. Continuar?'))return;input.reopenApproved=true;}
+    try{await send(s,'save',{document:input});s.message=status==='enviado'?(old?'Roteiro atualizado e reenviado à Coordenação.':'Roteiro encaminhado à Coordenação, identificado com seu nome.'):'Rascunho salvo na sua conta.';
      await fetchData(s);s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s);}
     catch(e){s.message=e.message;render(s)}
    });
