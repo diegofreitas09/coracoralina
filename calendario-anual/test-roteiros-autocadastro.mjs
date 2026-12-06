@@ -66,10 +66,10 @@ assert.equal(manager.plans.length,2);
 assert.equal(manager.schedule.length,3,'Um roteiro não pode apagar o de outra série');
 import fs from 'node:fs';
 import vm from 'node:vm';
-const window={},written=[];
-const ctx={fillRect(){},fillText(text,x,y){written.push({text,x,y})},measureText(t){return {width:String(t).length*10}}};
+const window={},written=[],drawn=[],fills=[];
+const ctx={fillRect(x,y,w,h){fills.push({x,y,w,h,color:this.fillStyle})},drawImage(img,x,y,w,h){drawn.push({img,x,y,w,h})},fillText(text,x,y){written.push({text,x,y})},measureText(t){return {width:String(t).length*10}}};
 const document={hidden:false,createElement:()=>({getContext:()=>ctx})};
-vm.runInNewContext(fs.readFileSync(new URL('./roteiros-integrados.js',import.meta.url),'utf8'),{window,document,console,setInterval:()=>1,clearInterval(){}});
+vm.runInNewContext(fs.readFileSync(new URL('./roteiros-integrados.js',import.meta.url),'utf8'),{window,document,console,Image:class {naturalWidth=286;naturalHeight=358;set src(v){this.source=v;this.onload()}},setInterval:()=>1,clearInterval(){}});
 const ui={...manager,planId:created.planId};
 let progress=window.CoraRoteiros.progressData(ui);
 assert.equal(progress.teachers,1,'Contar professor uma vez mesmo com duas disciplinas pendentes');
@@ -174,3 +174,19 @@ const longRows=layoutInput.rows.map((row,i)=>i===0?{...row,roteiro:{sourceText:l
 const longPages=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:longRows,preview:true});
 assert.ok(longPages.length>1);assert.ok(written.some(x=>x.text.includes('Linha de conteúdo 239')),'Não cortar conteúdo longo');
 console.log('PASSOU: PDF compacto, rodapé oficial, colunas e paginação sem truncamento.');
+
+// O mesmo brasão incorporado no portal deve ser carregado antes de prévia e exportação.
+vm.runInNewContext(fs.readFileSync(new URL('./school-brand.js',import.meta.url),'utf8'),{window});
+assert.ok(window.CORA_SCHOOL_LOGO.startsWith('data:image/jpeg;base64,'));
+const brandLogo=await uiRules.loadBrandLogo();assert.equal(brandLogo.source,window.CORA_SCHOOL_LOGO);
+assert.equal(await uiRules.loadBrandLogo(),brandLogo,'Reutilizar imagem carregada');
+drawn.length=0;fills.length=0;
+const brandedPages=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:layoutInput.rows,preview:true,brandLogo});
+assert.equal(brandedPages.length,1);assert.equal(drawn.length,brandedPages.length);
+assert.equal(drawn[0].img,brandLogo);assert.ok(drawn[0].x<200&&drawn[0].y<150);
+assert.ok(Math.abs(drawn[0].w/drawn[0].h-brandLogo.naturalWidth/brandLogo.naturalHeight)<.001);
+for(const color of ['#0c223c','#173d62','#dabb76','#fffdf8'])assert.ok(fills.some(x=>x.color===color),'Paleta oficial '+color);
+drawn.length=0;
+const brandedLong=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:longRows,brandLogo});
+assert.equal(drawn.length,brandedLong.length,'Logo também nas páginas adicionais e versão definitiva');
+console.log('PASSOU: brasão institucional, proporção, paleta oficial e PDF de uma página.');

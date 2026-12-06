@@ -153,13 +153,28 @@
    (!plan||!rows.length?'<div class="cr-empty">Marque ao menos uma disciplina para visualizar o modelo.</div>':
     '<div class="cr-preview-toolbar"><button type="button" id="crPreviewPrev" class="cr-btn" aria-label="Página anterior">← Anterior</button><span id="crPreviewPage" aria-live="polite">Página 1</span><button type="button" id="crPreviewNext" class="cr-btn" aria-label="Próxima página">Próxima →</button></div><div id="crPaperPreview" class="cr-paper-preview" aria-label="Prévia da página do PDF"></div><div class="cr-actions"><button id="crDownloadPreview" type="button" class="cr-btn secondary-action">Baixar PDF de prévia</button></div>')+'</section>';
  }
- function drawPreview(s){
+ // O brasão oficial já está incorporado em school-brand.js (sem dependência externa).
+ let brandLogoPromise=null;
+ function loadBrandLogo(){
+  if(brandLogoPromise)return brandLogoPromise;
+  const src=window.CORA_SCHOOL_LOGO||window.CORA_STUDIO_ASSETS?.logo;
+  if(!src)return Promise.reject(Error('Logo oficial indisponível. Atualize o aplicativo.'));
+  brandLogoPromise=new Promise((resolve,reject)=>{
+   const img=new Image();
+   img.onload=()=>img.naturalWidth&&img.naturalHeight?resolve(img):reject(Error('Logo oficial inválida.'));
+   img.onerror=()=>reject(Error('Não foi possível carregar a logo oficial.'));
+   img.src=src;
+  }).catch(e=>{brandLogoPromise=null;throw e});
+  return brandLogoPromise;
+ }
+ async function drawPreview(s){
   const target=s.host.querySelector('#crPaperPreview');if(!target)return;
   try{
-   const {plan,rows}=previewInput(s);
-   s.previewCanvases=makePages({...s,composite:rows,outputPlan:plan,preview:true});
+   const {plan,rows}=previewInput(s),brandLogo=await loadBrandLogo();
+   if(s.host.querySelector('#crPaperPreview')!==target)return;
+   s.previewCanvases=makePages({...s,composite:rows,outputPlan:plan,preview:true,brandLogo});
    showPreviewPage(s);
-  }catch(e){target.textContent='Não foi possível renderizar a prévia: '+(e.message||'erro desconhecido');}
+  }catch(e){if(s.host.querySelector('#crPaperPreview')===target)target.textContent='Não foi possível renderizar a prévia: '+(e.message||'erro desconhecido');}
  }
  function showPreviewPage(s){
   const target=s.host.querySelector('#crPaperPreview'),pages=s.previewCanvases||[];if(!target||!pages.length)return;
@@ -172,7 +187,7 @@
  async function downloadPreview(s){
   try{const {plan,rows}=previewInput(s);if(!plan||!rows.length)return;
    if(!window.CoraPDF?.fromCanvases)throw Error('Gerador PDF indisponível. Atualize o aplicativo.');
-   const pages=makePages({...s,composite:rows,outputPlan:plan,preview:true});
+   const brandLogo=await loadBrandLogo(),pages=makePages({...s,composite:rows,outputPlan:plan,preview:true,brandLogo});
    download(window.CoraPDF.fromCanvases(pages,{title:'Prévia interna de roteiro Cora '+s.year}),'PREVIA_Cora_'+safeFileName(plan.grade+'_'+plan.assessment+'_'+plan.stage+'_etapa_'+s.year)+'.pdf');
   }catch(e){err(s,e)}
  }
@@ -400,7 +415,8 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
  }
  function makePages(s){
   const W=1190,H=1684,M=52,R=W-M,U=W-M*2,G=20,C=(U-G)/2,BOTTOM=H-104,pages=[];
-  const blue='#153d59',navy='#10324c',gold='#d9b64e',ink='#233b4b',muted='#63798a';
+  // Paleta clara institucional de app-experience.css, independente do modo escuro.
+  const blue='#173d62',navy='#0c223c',gold='#dabb76',cream='#fffdf8',rule='#e3e9ef',ink='#233348',muted='#66768a',paleBlue='#eef3f9';
   const assessmentNames={AP2:'AVALIAÇÃO PARCIAL 2',AD:'AVALIAÇÃO DIAGNÓSTICA',AP1:'AVALIAÇÃO PARCIAL 1'};
   const entries=(s.composite||[]).filter(x=>x.date||(s.preview&&x.day)).slice().sort((a,b)=>a.grade.localeCompare(b.grade,'pt-BR')||(s.preview&&a.day&&b.day?a.day-b.day||(a.order||0)-(b.order||0):byDate(a,b)));
   const groupKey=r=>[r.grade,r.assessment,r.stage].join('|'),dayKey=r=>r.date||('day-'+r.day);
@@ -415,13 +431,23 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const lines=(str,width,size=20,bold=false)=>{font(size,bold);const result=[];for(const row of wrap(ctx,String(str??''),width)){if(ctx.measureText(row).width<=width){result.push(row);continue}let run='';for(const ch of row){if(run&&ctx.measureText(run+ch).width>width){result.push(run);run=ch}else run+=ch}if(run)result.push(run)}return result};
   const page=()=>{
    const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');pages.push(canvas);
-   rect(0,0,W,H,'#ffffff');rect(0,0,W,12,blue);rect(0,12,W,5,gold);
-   txt('COLÉGIO CORA CORALINA',M,51,19,true,blue);
+   rect(0,0,W,H,'#ffffff');rect(0,0,W,166,navy);rect(0,166,W,5,gold);
+   const logo=s.brandLogo,logoBox={x:M,y:19,w:130,h:132},tx=logo?M+158:M;
+   if(logo){
+    rect(logoBox.x,logoBox.y,logoBox.w,logoBox.h,'#ffffff');
+    const lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height;
+    if(lw>0&&lh>0){
+     const factor=Math.min((logoBox.w-10)/lw,(logoBox.h-10)/lh),dw=lw*factor,dh=lh*factor;
+     ctx.drawImage(logo,logoBox.x+(logoBox.w-dw)/2,logoBox.y+(logoBox.h-dh)/2,dw,dh);
+    }
+   }
+   txt('COLÉGIO CORA CORALINA',tx,45,19,true,gold);
    const title=assessmentNames[meta.assessment]||String(meta.assessment||'ROTEIRO DAS AVALIAÇÕES').toUpperCase();
-   txt(title,M,94,title.length>40?29:36,true,navy);
-   txt([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),M,127,23,true,blue);
-   if(meta.start||meta.end)txt('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),M,154,17,false,muted);
-   rect(M,166,U,3,gold);y=185;
+   let titleSize=36;font(titleSize,true);while(titleSize>20&&ctx.measureText(title).width>R-tx){titleSize--;font(titleSize,true)}
+   txt(title,tx,86,titleSize,true,'#ffffff');
+   txt([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),tx,118,23,true,'#ffffff');
+   if(meta.start||meta.end)txt('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),tx,145,17,false,'#e3e9ef');
+   y=185;
    if(continuation){txt('ROTEIRO DE ESTUDOS · CONTINUAÇÃO',M,y+14,16,true,muted);y+=28}
   };
   const next=()=>{continuation=true;page()};
@@ -434,11 +460,11 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
    for(let n=0;n<groups.length;n++){
     const group=groups[n],first=group[0],subjects=lines(group.map(r=>r.subject).join('  ·  '),U-dateW-24,18,true),height=Math.max(45,subjects.length*23+14);
     if(y+height>BOTTOM){next();rect(M,y,U,headH,blue);txt('DATA',M+12,y+23,17,true,'#fff');txt('DISCIPLINAS',M+dateW+12,y+23,17,true,'#fff');y+=headH}
-    rect(M,y,U,height,n%2?'#f5f8fa':'#eaf2f7');rect(M+dateW,y,1,height,'#c1d2dd');
+    rect(M,y,U,height,n%2?cream:paleBlue);rect(M+dateW,y,1,height,rule);
     txt(dateLabel(first),M+12,y+18,17,true,blue);
     if(first.date)txt(weekday(first.date),M+12,y+35,14,false,muted);
     subjects.forEach((line,k)=>txt(line,M+dateW+12,y+20+k*23,18,true,ink));
-    rect(M,y+height-1,U,1,'#c1d2dd');y+=height;
+    rect(M,y+height-1,U,1,rule);y+=height;
    }
    y+=18;
   }
@@ -457,9 +483,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   function dayHeading(group,continued=false){
    const first=group[0],left=first.date?dateLabel(first)+' · '+weekday(first.date):'Data a definir';
    const subjectLines=lines(group.map(r=>r.subject).join(' · '),U-340,16,true),h=Math.max(43,subjectLines.length*20+12);
-   rect(M,y,U,h,'#dceaf3');rect(M,y,5,h,blue);
-   txt(left+(continued?' (cont.)':''),M+12,y+24,17,true,blue);
-   subjectLines.forEach((line,k)=>txt(line,M+335,y+20+k*20,16,true,blue));y+=h+7;
+   rect(M,y,U,h,blue);rect(M,y,5,h,gold);
+   txt(left+(continued?' (cont.)':''),M+12,y+24,17,true,'#ffffff');
+   subjectLines.forEach((line,k)=>txt(line,M+335,y+20+k*20,16,true,'#ffffff'));y+=h+7;
   }
   function pair(group,rows,fullWidth=false){
    const widths=rows.map(()=>fullWidth?U:C);
@@ -475,7 +501,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
     if(segments.some(a=>a.end===a.start&&a.c.offset<a.c.items.length)){next();dayHeading(group,true);continue}
     const blockHeight=titleHeight+Math.max(28,...segments.map(a=>a.h))+10;
     for(const a of segments){
-     const {c,head,start,end}=a;rect(c.x,y,c.width,blockHeight,'#f8fafb');rect(c.x,y,c.width,3,gold);
+     const {c,head,start,end}=a;rect(c.x,y,c.width,blockHeight,cream);rect(c.x,y,c.width,3,gold);rect(c.x,y+blockHeight-1,c.width,1,rule);
      head.forEach((str,k)=>txt(str,c.x+10,y+27+k*26,22,true,blue));
      let yy=y+titleHeight+3;
      for(const item of c.items.slice(start,end)){txt(item.text,c.x+10,yy+item.size,item.size,item.bold,item.color);yy+=item.h}
@@ -508,7 +534,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   for(let n=0;n<pages.length;n++){
    ctx=pages[n].getContext('2d');
    if(s.preview){rect(M,H-97,U,26,'#fff2dd');txt('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',M+8,H-78,15,true,'#925b27')}
-   rect(M,H-62,U,2,gold);
+   rect(M,H-62,U,46,cream);rect(M,H-62,U,2,gold);
    txt('COLÉGIO CORA CORALINA',M,H-42,15,true,blue);
    txt('(85) 99866-0085  ·  @COLEGIO_CORA_CORALINA',M,H-20,15,false,muted);
    txt('PÁGINA '+(n+1)+' / '+pages.length,R-140,H-20,15,false,muted);
@@ -520,8 +546,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const progress=progressData(s),selected=planRows(s);
   if(!selected.length){s.message='Defina e salve ao menos uma avaliação no cronograma antes de exportar.';render(s);return}
   if(selected.some(x=>x.condition!=='aprovado')||progress.pending.length||progress.unassigned.length){s.message='O download final será liberado após o envio e a aprovação de todas as disciplinas deste roteiro.';render(s);return;}
-  const plan=activePlan(s),list=makePages({...s,composite:selected,outputPlan:plan}),base='Cora_Roteiro_'+safeFileName(plan.grade+'_'+plan.assessment+'_'+plan.stage+'_etapa_'+s.year);
+  const plan=activePlan(s),base='Cora_Roteiro_'+safeFileName(plan.grade+'_'+plan.assessment+'_'+plan.stage+'_etapa_'+s.year);
   try{
+   const brandLogo=await loadBrandLogo(),list=makePages({...s,composite:selected,outputPlan:plan,brandLogo});
    if(kind==='pdf'){
     if(!window.CoraPDF?.fromCanvases)throw Error('Gerador PDF indisponível. Atualize o aplicativo.');
     download(window.CoraPDF.fromCanvases(list,{title:'Roteiros de Avaliações Cora '+s.year}),base+'.pdf');
@@ -545,5 +572,5 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   try{await fetchData(s);restore(s);render(s);if(role==='gestao'){s.timer=setInterval(async()=>{if(!host.isConnected){clearInterval(s.timer);return;}if(s.planDraft||document.hidden||s.refreshing)return;s.refreshing=true;try{await fetchData(s);render(s)}catch{}finally{s.refreshing=false}},30000);}}catch(e){host.innerHTML='<div class="cr-error">Não foi possível acessar os roteiros: '+esc(e.message)+
    '<p>Confirme seu login individual e atualize a página.</p></div>'}
  }
- window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,annualProgress,planDays,dayChoices,chooseDaySubject,previewInput};
+ window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,annualProgress,planDays,dayChoices,chooseDaySubject,previewInput,loadBrandLogo};
 })();
