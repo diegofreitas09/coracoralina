@@ -13,7 +13,7 @@ export const resultsNotice={id:'cora-retificacao-resultados-2026-12-09',title:'R
 export function reconcileResults2026(state,year){
  if(!state||Number(year)!==2026)return state;
  const events=correctResultsEvents(state.events||[]),notices=(state.notices||[]).map(n=>{
-  if(n.id===resultsNotice.id)return n;
+  if(n.id===resultsNotice.id)return {...n,...resultsNotice};
   if(n.eventDate==='2026-12-08'&&/entrega.*resultad|resultados finais/.test(norm(n.title)))return {...n,eventDate:RESULTS_DATE,body:RESULTS_NOTE};
   return n;
  });
