@@ -1,6 +1,7 @@
 /* Netlify Scheduled Function — avisos futuros e lembretes por antecedência.
  * Executa a cada 30 min (UTC), sem acesso público por URL. */
 import {getStore} from '@netlify/blobs';
+import {reconcileResults2026} from './lib/cora-results-correction.mjs';
 import {dispatchPush,deliveryId,hasDelivered,markDelivered} from './lib/cora-push-core.mjs';
 const publicationStore=()=>getStore('cora-calendar-publications');
 const toLocalTime=value=>{
@@ -25,8 +26,9 @@ export default async function handler(){
  // No mesmo dia, enviar lembretes por volta das 9h; cada item tem chave de deduplicação.
  const dailyReminder=hour===9&&minute<=35;
  for(const year of years.filter(y=>Number.isInteger(y)&&y>=2026&&y<=2099).slice(-8)){
-  const data=await store.get('published-'+year,{type:'json',consistency:'strong'});
+  let data=await store.get('published-'+year,{type:'json',consistency:'strong'});
   if(!data)continue;
+  const corrected=reconcileResults2026(data,year);if(corrected!==data){data=corrected;await store.setJSON('published-'+year,data);}
   const pending=[];
   for(const n of data.notices||[]){
    const publishTime=toLocalTime(n.publishAt);

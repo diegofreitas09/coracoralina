@@ -66,8 +66,9 @@
   const img=await openImage(uri);
   const c=document.createElement('canvas');c.width=1180;c.height=770;
   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-  g.drawImage(img,0,0,1180,664);
   const month=Number(page)-2;
+  g.drawImage(img,0,0,1180,month===11?625:664);
+  if(month===11){g.fillStyle='#f5ecd6';g.fillRect(0,625,1180,39);g.font='bold 17px Arial,sans-serif';g.fillStyle='#14375e';g.fillText('RETIFICAÇÃO: ENTREGA DE RESULTADOS — 09/12/2026, DAS 13H ÀS 17H (SUBSTITUI 08/12).',24,650);}
   if(month>=0&&month<12){
    const people=monthly(items,month);
    g.fillStyle='#14375e';g.fillRect(0,665,1180,26);

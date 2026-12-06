@@ -3,6 +3,7 @@
 import { getStore } from '@netlify/blobs';
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { deleteUserRegistrations } from './cora-push-core.mjs';
+import {isDemoTeacher} from './cora-demo-account.mjs';
 
 const STORE='cora-calendar-team-accounts-v1';
 const COOKIE='cora_portal_session';
@@ -31,7 +32,7 @@ const parseSegments=value=>{
 };
 const segmentsOf=record=>parseSegments(record.segments||record.segment)||[];
 const segmentsLabel=values=>values.join(' + ');
-const publicMember=r=>({id:r.id,name:r.name,email:r.email,profile:r.profile,segment:r.segment,segments:segmentsOf(r),status:r.status,
+const publicMember=r=>({id:r.id,name:r.name,email:r.email,profile:r.profile,demoAccount:isDemoTeacher(r),segment:r.segment,segments:segmentsOf(r),status:r.status,
  activatedAt:r.activatedAt||'',lastLogin:r.lastLogin||'',updatedAt:r.updatedAt||''});
 const error=(message,status=400)=>({error:message,status});
 const account=async id=>/^member-[0-9a-f]{64}$/.test(String(id||''))?

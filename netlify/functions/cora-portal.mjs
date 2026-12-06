@@ -9,6 +9,8 @@ import {vapidKeys,registrations,saveRegistration,deleteRegistration,dispatchPush
 import {mirrorStatus,syncEmployeesToSheets} from './lib/cora-google-sheets-mirror.mjs';
 import {listHelpdesk,readHelpdesk,createQuestion,replyQuestion,markHelpdeskRead} from './lib/cora-helpdesk.mjs';
 import {reconcileCarnaval2027} from './lib/cora-carnaval-2027.mjs';
+import {reconcileResults2026} from './lib/cora-results-correction.mjs';
+import {isDemoTeacher} from './lib/cora-demo-account.mjs';
 
 const COOKIE='cora_portal_session';
 const YEAR=2026;
@@ -315,7 +317,7 @@ export default async function handler(request,context){
  if(action==='team-stats'&&request.method==='GET'){
   // Somente agregados para docentes autenticados; nenhum nome, e-mail ou histórico individual.
   if(role!=='equipe'||!member)return answer({error:'Acesso individual necessário para consultar este painel.'},403);
-  const result=await listEmployees(),members=Array.isArray(result.members)?result.members:[];
+  const result=await listEmployees(),members=Array.isArray(result.members)?result.members.filter(m=>!isDemoTeacher(m)):[];
   const norm=v=>String(v||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const group=m=>{const p=norm(m.profile);return p.startsWith('professor')?'Professores':p.includes('coorden')?'Coordenação':p.includes('funcion')?'Funcionários':'Outros'};
   const statuses=['Ativo','Pendente','Suspenso','Desativado'];
@@ -360,7 +362,7 @@ export default async function handler(request,context){
   }
   if(state&&!Array.isArray(state.stages))state={...state,stages:year===2026?STAGES_2026:stagesFor([],year)};
   // Repara publicações antigas em tempo de leitura sem mexer em comunicados ou em anos posteriores.
-  if(year===2026)state=includeOfficial2026Deliveries(state);
+  if(year===2026){state=includeOfficial2026Deliveries(state);const corrected=reconcileResults2026(state,year);if(corrected!==state){state=corrected;await store.setJSON(publishedKey(year),state);}}
   // Elimina o Carnaval falso que 2026 importou para 15–17/02/2027.
   // A Equipe recebe a leitura saneada mesmo com o aplicativo antigo instalado.
   if(state&&year===2027){
@@ -413,7 +415,7 @@ export default async function handler(request,context){
     .slice(0,80).map(x=>str(x,170)).filter(Boolean));
   const stages=stagesFor(input.stages??(previous?.stages||(year===2026?STAGES_2026:[])),year);
   if(stages.some(st=>Boolean(st.start)!==Boolean(st.end)||(st.start&&st.end&&st.start>st.end)))return answer({error:'Etapa com início e fim inconsistentes'},400);
-  const state={year,updatedAt:new Date().toISOString(),events,notices,birthdays,stages,projects,birthdaySeedVersion:BIRTHDAY_SEED_VERSION,config:{defaultLeadDays:Math.max(0,Math.min(30,Number(input.config?.defaultLeadDays??3)))}};
+  const state=reconcileResults2026({year,updatedAt:new Date().toISOString(),events,notices,birthdays,stages,projects,birthdaySeedVersion:BIRTHDAY_SEED_VERSION,config:{defaultLeadDays:Math.max(0,Math.min(30,Number(input.config?.defaultLeadDays??3)))}},year);
   await store.setJSON(publishedKey(year),state);
   const previousYears=await store.get('published-years',{type:'json',consistency:'strong'});
   const years=Array.from(new Set([2026,year,...(Array.isArray(previousYears)?previousYears:[]).filter(schoolYear)])).sort((a,b)=>a-b);
@@ -421,7 +423,7 @@ export default async function handler(request,context){
   const sentStats={registered:0,sent:0,failed:0,expired:0,notices:0};
   const oldNotices=new Map((previous?.notices||[]).map(n=>[String(n.id),n]));
   const now=Date.now();
-  for(const notice of notices){
+  for(const notice of state.notices){
    if(notice.publishAt&&Date.parse(notice.publishAt+'-03:00')>now)continue;
    const old=oldNotices.get(String(notice.id));
    if(old&&old.title===notice.title&&old.body===notice.body&&old.publishAt===notice.publishAt)continue;
@@ -438,7 +440,7 @@ export default async function handler(request,context){
   }
   return answer({ok:true,year,availableYears:years,updatedAt:state.updatedAt,push:sentStats,
    fixedCarnavalEvents:removedCarnaval.length,
-   counts:{events:events.length,notices:notices.length,birthdays:birthdays.length,stages:stages.filter(x=>x.start&&x.end).length}});
+   counts:{events:state.events.length,notices:state.notices.length,birthdays:birthdays.length,stages:stages.filter(x=>x.start&&x.end).length}});
  }
  return answer({error:'Recurso inexistente'},404);
 }

@@ -15,8 +15,9 @@
  };
  const validDate=value=>{if(!value)return 0;const t=Date.parse(value);return Number.isFinite(t)?t:0};
  const fmtDate=value=>{if(!value||!validDate(value))return 'Ainda não registrado';return new Date(value).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'})};
- const isTeacher=member=>/^professor/i.test(String(member?.profile||'').trim());
+ const isTeacher=member=>!member?.demoAccount&&/^professor/i.test(String(member?.profile||'').trim());
  const keyProfile=member=>{
+  if(member?.demoAccount)return 'Coordenação';
   const p=norm(member?.profile);
   if(p.startsWith('professor'))return 'Professor';
   if(p.includes('coorden'))return 'Coordenação';
@@ -105,7 +106,7 @@
   return '<details class="cp-account-person"><summary class="cp-person-summary">'+
    '<span class="cp-person-avatar" aria-hidden="true">'+safe(initials)+'</span>'+
    '<span class="cp-person-name"><strong>'+safe(displayName)+'</strong><small>'+safe(m.email)+'</small></span>'+
-   '<span class="cp-person-profile">'+safe(m.profile||'Sem função')+'</span>'+
+   '<span class="cp-person-profile">'+safe(m.demoAccount?'Coordenação · conta de teste':m.profile||'Sem função')+'</span>'+
    '<span class="cp-account-status cp-account-status-'+(statusClasses[status]||'other')+'">'+safe(statusLabel(status))+'</span>'+
    '<span class="cp-person-logins"><strong>'+(count===null?'—':fmtNumber(count))+'</strong><small>acessos</small></span>'+
    '<span class="cp-person-chevron" aria-hidden="true">⌄</span></summary>'+

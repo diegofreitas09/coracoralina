@@ -28,6 +28,7 @@
     if($('officialCalendarSection').hidden)return;
     const seq=++generation;
     $('officialMonthLabel').textContent=LABELS[month];
+    let correction=$('officialResultsCorrection');if(!correction){correction=document.createElement('p');correction.id='officialResultsCorrection';correction.style.cssText='padding:12px;background:#f5ecd6;color:#14375e;font-weight:700;border-radius:8px';$('officialMonthLabel').insertAdjacentElement('afterend',correction)}correction.hidden=month!==11;correction.textContent='Retificação: entrega de resultados — 09/12/2026, das 13h às 17h. Substitui a data de 08/12 da imagem original.';
     $('officialLoading').hidden=false;
     $('officialMonthImage').hidden=true;
     const projects=source.projects?.[month]||[];

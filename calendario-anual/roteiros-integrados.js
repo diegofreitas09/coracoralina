@@ -21,7 +21,7 @@
  const stageSelect=stage=>[1,2,3,4].map(n=>'<option '+(Number(stage)===n?'selected ':'')+'value="'+n+'">'+n+'ª etapa</option>').join('');
  function api(s,body,params=''){return s.api('roteiros',body,'year='+s.year+(params?'&'+params:''))}
  async function fetchData(s){const answer=await api(s,undefined);
-  s.teamReviews=answer.teamReviews||[];s.types=answer.types;s.profileSegments=answer.profileSegments||[];s.people=answer.people||[];s.assignments=answer.assignments||[];s.documents=answer.documents||[];
+  s.demoAccount=answer.demoAccount===true;s.teamReviews=answer.teamReviews||[];s.types=answer.types;s.profileSegments=answer.profileSegments||[];s.people=answer.people||[];s.assignments=answer.assignments||[];s.documents=answer.documents||[];
   s.plans=answer.plans||[];s.scheduleRevision=answer.scheduleRevision||'';if(!s.planId&&s.plans.length)s.planId=s.plans[0].id;s.schedule=answer.schedule||[];s.composite=answer.composite||[];s.loaded=true;
   s.workspaceId=answer.workspaceId||'';s.orders=answer.orders||{};s.savedGrades=answer.selectedGrades||null;s.templates=answer.templates||[];s.teacherLinks=answer.teacherLinks||[];s.vacancies=answer.vacancies||[];
   s.canvaReport=answer.canvaReport||null;s.canvaSource=answer.canvaSource||null;
@@ -35,7 +35,7 @@
  }
  const alert=s=>s.message?'<div class="cr-feedback" role="status">'+esc(s.message)+'</div>':'';
  function header(s){return '<header class="cr-heading"><div><small>COLÉGIO CORA CORALINA · '+(s.role==='gestao'?'GESTÃO':'EQUIPE PEDAGÓGICA')+'</small>'+
-   '<h2>Roteiros das avaliações</h2><p>Livro → Unidade → Capítulo → Temas → Páginas. Organização anual integrada.</p></div>'+
+   '<h2>Roteiros das avaliações</h2><p>Livro → Unidade → Capítulo → Temas → Páginas. Organização anual integrada.</p>'+(s.demoAccount?'<p><strong>Conta de teste da Coordenação:</strong> as turmas, disciplinas e envios não contam nos registros oficiais.</p>':'')+'</div>'+
    '<label class="cr-year">Ano do roteiro<select id="crWorkYear">'+opt(Array.from({length:10},(_,i)=>String(2026+i)),String(s.year))+'</select></label></header>'}
  function selectedSegments(s){
   if(s.selfSegments)return s.selfSegments;

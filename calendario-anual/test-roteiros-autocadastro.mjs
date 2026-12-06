@@ -244,3 +244,14 @@ for(const [assessment,expected] of [['AP2','AVALIAÇÃO PARCIAL 2 — AP2'],['AD
  assert.ok(title.x>=drawn[0].x+drawn[0].w+10,'Título sem sobreposição ao brasão');
 }
 console.log('PASSOU: cabeçalho simétrico, títulos centralizados, brasão e paginação preservados.');
+
+// Conta modelo não participa das atribuições ou aprovações reais.
+const demoTeacher={...teacher,id:'demo-diego',name:'Diego Freitas',email:'demo@example.test'};testRoster.push(demoTeacher);
+assert.equal((await as(demoTeacher,{operation:'selfAssign',items:[{grade:'6º ano',subject:'ARTE'}]})).ok,true);
+assert.equal((await as(demoTeacher)).demoAccount,true);
+assert.ok((await as(demoTeacher)).assignments.some(a=>a.subject==='ARTE'));
+const withoutDemo=await managerCall();assert.ok(!withoutDemo.assignments.some(a=>a.teacher.id===demoTeacher.id));assert.ok(!withoutDemo.people.some(p=>p.id===demoTeacher.id));assert.equal(withoutDemo.teamReviews[0].responses.length,3);
+const {reconcileResults2026}=await import('../netlify/functions/lib/cora-results-correction.mjs');
+const original={events:[{id:'oficial-2026-12-08-05',date:'2026-12-08',title:'Reunião final e entrega de resultados'},{id:'other',date:'2026-12-08',title:'Feriado'}],notices:[]};
+const corrected=reconcileResults2026(original,2026);assert.equal(corrected.events.length,2);const resultEvent=corrected.events.find(e=>e.id==='oficial-2026-12-08-05');assert.equal(resultEvent.date,'2026-12-09');assert.equal(resultEvent.time,'13:00');assert.equal(resultEvent.duration,240);assert.equal(corrected.notices[0].eventDate,'2026-12-09');assert.equal(reconcileResults2026(corrected,2026),corrected);assert.equal(reconcileResults2026(original,2027),original);
+console.log('PASSOU: conta de teste isolada, retificação de resultados e aviso persistente.');

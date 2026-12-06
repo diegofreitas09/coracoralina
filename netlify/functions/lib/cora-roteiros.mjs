@@ -5,6 +5,7 @@
 import {getStore} from '@netlify/blobs';
 import {randomUUID,createHash} from 'node:crypto';
 import {listEmployees} from './cora-team-auth.mjs';
+import {isDemoTeacher} from './cora-demo-account.mjs';
 import {legacy2026,subjects2026,legacy2026Source} from './cora-roteiros-legacy-2026.mjs';
 import {CANVA_ROTEIROS,CANVA_IMPORT_REPORT,CANVA_ROTEIROS_ORIGIN} from './cora-roteiros-canva-2026.mjs';
 import {TEACHER_PLAN,planForRoster} from './cora-roteiros-professores-2026.mjs';
@@ -76,7 +77,7 @@ const requiredSegment=grade=>grade.startsWith('Infantil')?'Educação Infantil':
  /^[6-9]º ano$/.test(grade)?'Ensino Fundamental II':'Ensino Médio';
 const permittedSegment=(teacher,grade)=>Array.isArray(teacher.segments)&&
  (teacher.segments.includes('Todos')||teacher.segments.includes(requiredSegment(grade)));
-const roster=async()=>{const data=await listEmployees();return (data.members||[]).filter(m=>m.id&&m.email).map(identity);};
+const roster=async()=>{const data=await listEmployees();return (data.members||[]).filter(m=>m.id&&m.email&&!isDemoTeacher(m)).map(identity);};
 const effectiveAssignments=(rule,teacher)=>rule.assignments.map(normalizePair).filter(Boolean)
  .filter(pair=>permittedSegment(teacher,pair.grade)).filter((item,i,all)=>all.findIndex(v=>v.grade===item.grade&&v.subject===item.subject)===i);
 // Complemento solicitado pela Gestão: aplicar uma única vez sem retirar vínculos existentes.
@@ -223,7 +224,7 @@ const segments={'Educação Infantil':grades.slice(0,5),'Ensino Fundamental I':g
 const supported={segments,grades,subjectsByGrade:Object.fromEntries(grades.map(g=>[g,subjectsFor(g)])),tests};
 export async function roteiroAction({role,member,request,url}){
  const year=isYear(url.searchParams.get('year'));if(!year)return error('Ano letivo inválido.');
- const isManager=role==='gestao';
+ const isManager=role==='gestao',demo=!isManager&&isDemoTeacher(member);
  if(!isManager&&!member)return error('Entre com uma conta individual da Equipe para acessar os roteiros.',403);
  const method=request.method;
  const currentRoster=year>=2027?await roster():null;
@@ -265,7 +266,7 @@ export async function roteiroAction({role,member,request,url}){
   const relevantPlans=allSchedule.plans.filter(p=>isManager||ownGrades.includes(p.grade)||assignments.some(a=>a.grade===p.grade));
   const records=(await Promise.all(relevantPlans.map(async p=>({p,record:await read(teamReviewKey(year,p.id),null)})))).filter(x=>x.record&&(isManager||x.record.recipients.some(r=>r.id===member.id)));
   if(records.length){const ctx=await reviewContext(year,(currentRoster||await roster()).filter(active),isManager?assignments:undefined,isManager?documents:undefined);for(const {p,record} of records){const material=reviewMaterial(p,allSchedule.items,ctx);if(!isManager&&!material.recipients.some(r=>r.id===member.id))continue;const status=await reviewStatus(year,record,material,!isManager);if(isManager)teamReviews.push(status);else{const own=status.responses.find(r=>r.id===member.id);teamReviews.push({...status,responses:[own]});}}}
-  return {teamReviews,year,workspaceId:isManager?'gestao':member.id,selectedGrades:isManager?null:(await read(teacherGradesKey(year,member.id),{})).grades||null,orders:isManager?allSchedule.orders||{}:{},types:supported,vacancies,profileSegments:isManager?[]:(await read(assignmentsKey(year,member.id),{})).segments||member.segments||[],people:isManager?people:[],assignments,documents,schedule,plans:isManager?allSchedule.plans:[],scheduleRevision:allSchedule.updatedAt||'',
+  return {teamReviews,demoAccount:demo,year,workspaceId:isManager?'gestao':member.id,selectedGrades:isManager?null:(await read(teacherGradesKey(year,member.id),{})).grades||null,orders:isManager?allSchedule.orders||{}:{},types:supported,vacancies,profileSegments:isManager?[]:(await read(assignmentsKey(year,member.id),{})).segments||member.segments||[],people:isManager?people:[],assignments,documents,schedule,plans:isManager?allSchedule.plans:[],scheduleRevision:allSchedule.updatedAt||'',
    templates:isManager?[]:templates,
    canvaReport:isManager&&year===2026?CANVA_IMPORT_REPORT:null,
    teacherLinks:isManager?teacherLinks:[],
@@ -305,7 +306,7 @@ export async function roteiroAction({role,member,request,url}){
   const planId=uid(body.planId),bundle=scheduleBundle(await read(scheduleKey(year),{items:[]}));
   const plan=bundle.plans.find(p=>p.id===planId);if(!plan)return error('Cronograma não encontrado.',404);
   if(operation!=='respondTeamReview'&&!isManager)return error('Somente a Gestão pode encaminhar ou liberar o arquivo final.',403);
-  if(operation==='respondTeamReview'&&(isManager||!member||!['Professor','Coordenação'].includes(member.profile)))return error('Use sua conta individual de professor.',403);
+  if(operation==='respondTeamReview'&&(isManager||demo||!member||!['Professor','Coordenação'].includes(member.profile)))return error('Use sua conta individual de professor.',403);
   const ctx=await reviewContext(year,(currentRoster||await roster()).filter(active));
   const material=reviewMaterial(plan,bundle.items,ctx);
   const record=await read(teamReviewKey(year,planId),null);

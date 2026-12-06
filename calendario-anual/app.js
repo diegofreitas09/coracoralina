@@ -46,7 +46,8 @@
     for(const item of (YEAR===2026?(window.CORA_OFFICIAL_2026?.events||[]):[])) {
       if(!previous.has(item.id)&&!removed.has(item.id)){events.push({...item});imported++;}
     }
-    if(imported)saveEvents();
+    if(YEAR===2026){const old=events.find(e=>e.id==='oficial-2026-12-08-05')||events.find(e=>['2026-12-08','2026-12-09'].includes(e.date)&&/entrega.*resultad|resultados finais/i.test(e.title));const corrected={...old,id:'oficial-2026-12-08-05',date:'2026-12-09',title:'Entrega de resultados',type:'Reunião',time:'13:00',duration:240,notes:'Entrega de resultados — quarta-feira, 09/12/2026, das 13h às 17h.',audience:'Todos'};events=events.filter(e=>e.id!==corrected.id&&!(['2026-12-08','2026-12-09'].includes(e.date)&&/entrega.*resultad|resultados finais/i.test(e.title)));events.push(corrected);saveEvents();}
+    else if(imported)saveEvents();
   }
   function saveEvents() {
     try { localStorage.setItem(STORE, JSON.stringify(events)); return true; }
