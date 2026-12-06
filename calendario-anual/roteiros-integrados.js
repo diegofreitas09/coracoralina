@@ -114,6 +114,68 @@
  function storageKey(s){return s.workspaceId?'cora-roteiros-workspace-v1/'+encodeURIComponent(s.workspaceId)+'/'+s.year:''}
  function persist(s){try{const key=storageKey(s);if(key)localStorage.setItem(key,JSON.stringify({planId:s.planId,planDraft:s.role==='gestao'?s.planDraft:null,grade:s.grade,subject:s.subject,stage:s.stage,assessment:s.assessment,gradeDraft:s.gradeDraft,selfPending:s.selfPending,selfSubject:s.selfSubject,selfSelectedGrades:s.selfSelectedGrades}))}catch{}}
  function restore(s){try{const key=storageKey(s),v=key?JSON.parse(localStorage.getItem(key)||'null'):null;if(v){for(const k of ['grade','subject','stage','assessment','gradeDraft','selfPending','selfSubject','selfSelectedGrades'])if(v[k]!=null)s[k]=v[k];if(s.role==='gestao'){if(s.plans.some(p=>p.id===v.planId))s.planId=v.planId;if(v.planDraft?.orderDays)s.planDraft=v.planDraft;}}}catch{}}
+ function dayChoices(subjects,days,i){
+  const taken=new Set(days.flatMap((day,j)=>j===i?[]:day));
+  return subjects.filter(subject=>!taken.has(subject)||(days[i]||[]).includes(subject));
+ }
+ function chooseDaySubject(days,i,subject,checked){
+  if(!Number.isInteger(i)||i<0||i>=62)return false;
+  if(checked&&days.some((day,j)=>j!==i&&day.includes(subject)))return false;
+  while(days.length<=i)days.push([]);
+  const row=days[i],at=row.indexOf(subject);
+  if(checked&&at<0)row.push(subject);
+  if(!checked&&at>=0)row.splice(at,1);
+  return true;
+ }
+ function weekday(date){return date?new Date(date+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'long',timeZone:'UTC'}):''}
+ function dayEditor(s,d,i,date,subjects){
+  const chosen=d.orderDays[i]||[],available=dayChoices(subjects,d.orderDays,i),open=(s.openDays||[0]).includes(i);
+  return '<details class="cr-day-card" data-day-panel="'+i+'" '+(open?'open':'')+'><summary><span><strong>Dia '+(i+1)+' · '+(date?esc(weekday(date))+' · '+fmt(date):'Data a definir')+'</strong><small>'+chosen.length+' selecionada(s)'+(chosen.length?' · '+esc(chosen.join(' / ')):'')+'</small></span><span class="cr-day-count">'+chosen.length+'</span></summary><div class="cr-day-content"><p>Marque as disciplinas na ordem de aplicação. As escolhidas nos outros dias não aparecem aqui.</p>'+
+   '<div class="cr-day-choices">'+(available.length?available.map(subject=>{const j=chosen.indexOf(subject);return '<label class="cr-day-choice '+(j>=0?'selected':'')+'"><input type="checkbox" data-choose-day="'+i+'" data-choose-subject="'+esc(subject)+'" '+(j>=0?'checked':'')+'><span>'+esc(subject)+'</span>'+(j>=0?'<b class="cr-choice-order">'+(j+1)+'º</b>':'')+'</label>'}).join(''):'<p>Nenhuma disciplina disponível para este dia.</p>')+'</div>'+
+   (chosen.length?'<h4>Ordem das provas</h4><ol class="cr-day-order">'+chosen.map((subject,j)=>'<li><span>'+esc(subject)+'</span><div><button type="button" class="cr-order-btn" data-plan-move="'+i+':'+j+'" data-dir="-1" '+(j===0?'disabled':'')+' aria-label="Subir '+esc(subject)+'">↑</button><button type="button" class="cr-order-btn" data-plan-move="'+i+':'+j+'" data-dir="1" '+(j===chosen.length-1?'disabled':'')+' aria-label="Descer '+esc(subject)+'">↓</button></div></li>').join('')+'</ol>':'')+'</div></details>';
+ }
+ function previewInput(s){
+  const d=s.planDraft;
+  if(!d)return {plan:activePlan(s),rows:planRows(s)};
+  const dates=slots(d),docs=s.documents||[];
+  const rows=d.orderDays.flatMap((day,i)=>day.map((subject,j)=>{
+   const row={grade:d.grade,assessment:d.assessment,stage:d.stage,date:dates[i]||'',day:i+1,order:j,subject};
+   const existing=(s.composite||[]).find(r=>idFor(r)===idFor(row));
+   const candidates=docs.filter(x=>idFor(x)===idFor(row)&&['aprovado','enviado'].includes(x.status)).sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+   const doc=candidates.find(x=>x.status==='aprovado')||candidates[0]||null;
+   return {...row,roteiro:doc||existing?.roteiro||null,template:doc?null:existing?.template,legacy:doc?null:existing?.legacy,condition:doc?(doc.status==='aprovado'?'aprovado':'aguardando-conferencia'):(existing?.condition||'sem-roteiro')};
+  }));
+  return {plan:d,rows};
+ }
+ function previewPanel(s){
+  const {plan,rows}=previewInput(s);
+  return '<section class="cr-card cr-paper-section"><h3>Prévia visual do PDF</h3><p>Confira a distribuição de datas, disciplinas, margens, espaçamento e paginação antes de receber os roteiros. Esta é uma prévia interna, não o documento final.</p>'+
+   (!plan||!rows.length?'<div class="cr-empty">Marque ao menos uma disciplina para visualizar o modelo.</div>':
+    '<div class="cr-preview-toolbar"><button type="button" id="crPreviewPrev" class="cr-btn" aria-label="Página anterior">← Anterior</button><span id="crPreviewPage" aria-live="polite">Página 1</span><button type="button" id="crPreviewNext" class="cr-btn" aria-label="Próxima página">Próxima →</button></div><div id="crPaperPreview" class="cr-paper-preview" aria-label="Prévia da página do PDF"></div><div class="cr-actions"><button id="crDownloadPreview" type="button" class="cr-btn secondary-action">Baixar PDF de prévia</button></div>')+'</section>';
+ }
+ function drawPreview(s){
+  const target=s.host.querySelector('#crPaperPreview');if(!target)return;
+  try{
+   const {plan,rows}=previewInput(s);
+   s.previewCanvases=makePages({...s,composite:rows,outputPlan:plan,preview:true});
+   showPreviewPage(s);
+  }catch(e){target.textContent='Não foi possível renderizar a prévia: '+(e.message||'erro desconhecido');}
+ }
+ function showPreviewPage(s){
+  const target=s.host.querySelector('#crPaperPreview'),pages=s.previewCanvases||[];if(!target||!pages.length)return;
+  s.previewIndex=Math.max(0,Math.min(pages.length-1,s.previewIndex||0));
+  const canvas=pages[s.previewIndex];canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Página '+(s.previewIndex+1)+' do PDF de prévia');
+  target.replaceChildren(canvas);
+  s.host.querySelector('#crPreviewPage').textContent='Página '+(s.previewIndex+1)+' de '+pages.length;
+  s.host.querySelector('#crPreviewPrev').disabled=s.previewIndex===0;s.host.querySelector('#crPreviewNext').disabled=s.previewIndex===pages.length-1;
+ }
+ async function downloadPreview(s){
+  try{const {plan,rows}=previewInput(s);if(!plan||!rows.length)return;
+   if(!window.CoraPDF?.fromCanvases)throw Error('Gerador PDF indisponível. Atualize o aplicativo.');
+   const pages=makePages({...s,composite:rows,outputPlan:plan,preview:true});
+   download(window.CoraPDF.fromCanvases(pages,{title:'Prévia interna de roteiro Cora '+s.year}),'PREVIA_Cora_'+safeFileName(plan.grade+'_'+plan.assessment+'_'+plan.stage+'_etapa_'+s.year)+'.pdf');
+  }catch(e){err(s,e)}
+ }
  function planBuilder(s){
   const d=s.planDraft;
   const selection='<section class="cr-card"><div class="cr-actions"><h3>Cronogramas por série</h3><button id="crNewPlan" class="cr-btn primary">Criar novo roteiro</button></div><label>Roteiro em acompanhamento<select id="crPlanSelect">'+
@@ -125,7 +187,8 @@
    '<label>Série<select id="crPlanGrade">'+opt(s.types.grades,d.grade)+'</select></label><label>Modalidade de prova<select id="crPlanTest">'+opt(s.types.tests,d.assessment)+'</select></label><label>Etapa<select id="crPlanStage">'+stageSelect(d.stage)+'</select></label>'+
    '<label>Início<input id="crPlanStart" type="date" min="'+s.year+'-01-01" max="'+s.year+'-12-31" value="'+esc(d.start)+'"></label><label>Fim<input id="crPlanEnd" type="date" min="'+s.year+'-01-01" max="'+s.year+'-12-31" value="'+esc(d.end)+'"></label></div>'+
    '<p>'+(d.calendarSource?'Período preenchido pelo calendário; pode ser alterado.':'Período editável. Organize os dias mesmo sem datas definidas.')+'</p>'+
-   dates.map((date,i)=>'<fieldset class="cr-segments"><legend>Dia '+(i+1)+' · '+(date?new Date(date+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'long',timeZone:'UTC'})+' · '+fmt(date):'Data a definir')+'</legend><select data-day-subject="'+i+'">'+opt(subjects.filter(x=>!d.orderDays.flat().includes(x)),'')+'</select><button data-day-add="'+i+'" class="cr-btn secondary-action">Adicionar disciplina</button><ol class="cr-day-list">'+(d.orderDays[i]||[]).map((subject,j)=>'<li>'+esc(subject)+' <button data-plan-move="'+i+':'+j+'" data-dir="-1" aria-label="Subir disciplina">↑</button> <button data-plan-move="'+i+':'+j+'" data-dir="1" aria-label="Descer disciplina">↓</button> <button data-plan-remove="'+i+':'+j+'">Retirar</button></li>').join('')+'</ol></fieldset>').join('')+
+   '<p class="cr-help">Abra cada dia para escolher várias disciplinas de uma vez. Não é necessário clicar em adicionar.</p>'+dates.map((date,i)=>dayEditor(s,d,i,date,subjects)).join('')+
+   '<div class="cr-help">'+d.orderDays.flat().length+' disciplina(s) distribuída(s) · '+subjects.filter(x=>!d.orderDays.flat().includes(x)).length+' ainda disponíveis.</div>'+
    '<button id="crSaveOrder" class="cr-btn secondary-action">Salvar ordem padrão das provas</button>'+
    '<div class="cr-actions"><button id="crSavePlan" class="cr-btn primary">Salvar cronograma e acompanhar envios</button><button id="crCancelPlan" class="cr-btn">Cancelar edição</button></div></section>';
  }
@@ -204,12 +267,13 @@ function annualView(s){
  p.rows.map(r=>'<details><summary>'+esc(r.person.name)+' · '+r.items.length+' vínculo(s) · '+r.pending.length+' pendência(s)</summary>'+
  (r.items.length?r.items.map(a=>'<p><strong>'+esc(a.grade)+' · '+esc(a.subject)+'</strong></p>'+[1,2,3,4].map(stage=>'<p>'+stage+'ª etapa · '+['AP2','AD'].map(assessment=>esc(assessment)+' '+statusBadge(r.docs.find(d=>idFor(d)===idFor({...a,stage,assessment}))?.status)).join(' · ')+'</p>').join('')).join(''):'<p>Professor ainda não confirmou turmas e disciplinas neste ano.</p>')+'</details>').join('')+'</section>';
 }
-function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
+function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+progressView(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
  function render(s){
+  const previousDays=[...s.host.querySelectorAll('[data-day-panel]')];if(previousDays.length)s.openDays=previousDays.filter(el=>el.open).map(el=>Number(el.dataset.dayPanel));
   s.host.innerHTML=header(s)+alert(s)+(s.role==='gestao'?managerForm(s):selfAssignmentForm(s)+teacherForm(s))+
    '<footer class="cr-footer"><button type="button" id="crReload" class="cr-small">Atualizar dados</button>'+
    '<small>Acesso restrito · salvamento no servidor · fontes históricas somente para conferência.</small></footer>';
-  bind(s);persist(s);
+  bind(s);persist(s);if(s.role==='gestao')drawPreview(s);
  }
  function readBlocks(form){return [...form.querySelectorAll('.cr-block')].map(el=>{
   const get=name=>el.querySelector('[name="'+name+'"]')?.value||'';
@@ -299,8 +363,13 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
     d[key]=key==='stage'?Number(e.target.value):e.target.value;
     if(key==='grade'||key==='assessment'){loadOrder(s,d);calendarDates(s,d)}else if(key==='stage'){calendarDates(s,d)}else d.calendarSource=false;render(s);
    });
-   s.host.querySelectorAll('[data-day-add]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.dayAdd),subject=[...s.host.querySelectorAll('[data-day-subject]')].find(el=>Number(el.dataset.daySubject)===i)?.value;if(!subject)return;const d=s.planDraft;while(d.orderDays.length<=i)d.orderDays.push([]);if(!d.orderDays.flat().includes(subject))d.orderDays[i].push(subject);render(s)});
-   s.host.querySelectorAll('[data-plan-remove]').forEach(btn=>btn.onclick=()=>{const [i,j]=btn.dataset.planRemove.split(':').map(Number);s.planDraft.orderDays[i].splice(j,1);render(s)});
+   s.host.querySelectorAll('[data-choose-day]').forEach(box=>box.onchange=()=>{
+    const i=Number(box.dataset.chooseDay),subject=box.dataset.chooseSubject,d=s.planDraft;
+    if(!(s.types.subjectsByGrade[d.grade]||[]).includes(subject))return;
+    if(!chooseDaySubject(d.orderDays,i,subject,box.checked)){box.checked=false;s.message='Disciplina já selecionada em outro dia.';}
+    render(s);
+    [...s.host.querySelectorAll('[data-choose-day]')].find(el=>Number(el.dataset.chooseDay)===i&&el.dataset.chooseSubject===subject)?.focus?.({preventScroll:true});
+   });
    s.host.querySelectorAll('[data-plan-move]').forEach(btn=>btn.onclick=()=>{const [i,j]=btn.dataset.planMove.split(':').map(Number),rows=s.planDraft.orderDays[i],k=j+Number(btn.dataset.dir);if(k>=0&&k<rows.length)[rows[j],rows[k]]=[rows[k],rows[j]];render(s)});
    $('#crSaveOrder')?.addEventListener('click',async()=>{try{const d=s.planDraft;await send(s,'saveOrder',{grade:d.grade,assessment:d.assessment,days:d.orderDays,baseRevision:s.scheduleRevision});await fetchData(s);s.message='Ordem padrão salva para esta série e modalidade.';render(s)}catch(e){err(s,e)}});
    $('#crSavePlan')?.addEventListener('click',async()=>{try{const d=s.planDraft,dates=slots(d);if(!d.start||!d.end||d.end<d.start||d.orderDays.some((day,i)=>day.length&&!dates[i]))throw Error('Defina um período com dias suficientes para todas as disciplinas.');const items=d.orderDays.flatMap((day,i)=>day.map(subject=>({date:dates[i],subject})));const result=await send(s,'savePlan',{plan:{...d,items},baseRevision:s.scheduleRevision});s.planId=result.planId;s.planDraft=null;await fetchData(s);s.message='Cronograma e ordem das provas salvos.';render(s)}catch(e){err(s,e)}});
@@ -312,6 +381,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
     try{await send(s,'review',{authorId:author,documentId:doc,revision:Number(revision),status:review,reviewNote:note});
      s.message='Situação do roteiro atualizada.';await fetchData(s);render(s)}catch(e){err(s,e)}
    });
+   $('#crPreviewPrev')?.addEventListener('click',()=>{s.previewIndex=(s.previewIndex||0)-1;showPreviewPage(s)});
+   $('#crPreviewNext')?.addEventListener('click',()=>{s.previewIndex=(s.previewIndex||0)+1;showPreviewPage(s)});
+   $('#crDownloadPreview')?.addEventListener('click',()=>downloadPreview(s));
    $('#crPngPage')?.addEventListener('change',e=>{s.pngPage=Math.max(1,Math.min(100,Number(e.target.value)||1))});
    $('#crExportPNG')?.addEventListener('click',()=>exportFile(s,'png'));
    $('#crExportPDF')?.addEventListener('click',()=>exportFile(s,'pdf'));
@@ -327,7 +399,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
   }return lines;
  }
  function makePages(s){
-  const rows=s.composite.slice().sort((a,b)=>a.grade.localeCompare(b.grade,'pt-BR')||byDate(a,b)),pages=[],W=1190,H=1684,margin=72,maxX=W-margin;
+  const rows=s.composite.slice().sort((a,b)=>a.grade.localeCompare(b.grade,'pt-BR')||(s.preview&&a.day&&b.day?a.day-b.day||(a.order||0)-(b.order||0):byDate(a,b))),pages=[],W=1190,H=1684,margin=72,maxX=W-margin;
   let canvas,ctx,y;
   const addPage=()=>{
    canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');
@@ -356,7 +428,8 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
    }
   };
   addPage();
-  const entries=rows.filter(x=>x.date);
+  const entries=rows.filter(x=>x.date||(s.preview&&x.day));
+  const rowDay=row=>row.date||('day-'+row.day),dateLabel=row=>row.date?fmt(row.date):'Dia '+row.day+' · A definir';
   if(!entries.length){line('Nenhuma avaliação programada neste ano.',28);}
   let currentDate='',currentGrade='';
   for(const row of entries){
@@ -366,19 +439,19 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
     if(s.outputPlan){line(s.outputPlan.assessment+' · '+s.outputPlan.stage+'ª ETAPA',21,true);line('PERÍODO: '+fmt(s.outputPlan.start)+' A '+fmt(s.outputPlan.end),19);y+=12;}
     line('DATA / DISCIPLINAS',22,true);
     const summary=new Map();for(const r of entries.filter(x=>x.grade===currentGrade)){
-     const subjects=summary.get(r.date)||[];subjects.push(r.subject+' ('+r.assessment+' · '+r.stage+'ª etapa)');summary.set(r.date,subjects);
+     const key=rowDay(r),group=summary.get(key)||{row:r,subjects:[]};group.subjects.push(r.subject+' ('+r.assessment+' · '+r.stage+'ª etapa)');summary.set(key,group);
     }
-    for(const [date,subjects] of summary){
-     ctx.font='18px Arial';const wrapped=wrap(ctx,subjects.join(' / '),W-2*margin-205),height=Math.max(52,wrapped.length*26+24);
+    for(const {row:summaryRow,subjects} of summary.values()){
+     ctx.font='18px Arial';const wrapped=wrap(ctx,subjects.join(' / '),W-2*margin-205),height=Math.max(64,wrapped.length*26+24);
      ensure(height+12);ctx.fillStyle='#edf3f8';ctx.fillRect(margin,y-20,W-2*margin,height);
-     ctx.fillStyle='#163e60';ctx.font='bold 18px Arial';ctx.fillText(fmt(date),margin+12,y+4);
+     ctx.fillStyle='#163e60';ctx.font='bold 18px Arial';ctx.fillText(dateLabel(summaryRow),margin+12,y+4);if(summaryRow.date){ctx.font='15px Arial';ctx.fillText(weekday(summaryRow.date),margin+12,y+24);}
      ctx.font='18px Arial';wrapped.forEach((text,index)=>ctx.fillText(text,margin+190,y+4+index*26));y+=height+8;
     }
     y+=28;
    }
-   if(row.date!==currentDate){
-    currentDate=row.date;ensure(82);ctx.fillStyle='#dbeaf4';ctx.fillRect(margin,y-26,W-2*margin,56);
-    line('DATA: '+fmt(row.date),25,true,'#144f7b',12);y+=15;
+   if(rowDay(row)!==currentDate){
+    currentDate=rowDay(row);ensure(82);ctx.fillStyle='#dbeaf4';ctx.fillRect(margin,y-26,W-2*margin,56);
+    line('DATA: '+dateLabel(row)+(row.date?' · '+weekday(row.date).toUpperCase():''),25,true,'#144f7b',12);y+=15;
    }
    ensure(108);line(row.grade.toUpperCase()+' · '+row.subject,24,true);line(row.assessment+' · '+row.stage+'ª ETAPA',17,true,'#698098');y+=10;
    if(row.roteiro?.sourceText){
@@ -398,6 +471,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
    }else if(row.legacy){
     line('REFERÊNCIA HISTÓRICA 2026 · REVISÃO OBRIGATÓRIA',18,true,'#a46b1f');
     line(row.legacy.legacyText,18,false,'#324b61');
+   }else if(s.preview){
+    ensure(190);line('CONTEÚDO A INSERIR · AGUARDANDO ROTEIRO',19,true,'#a34836');
+    for(const field of ['Livro / Unidade','Capítulo / Temas','Páginas / Orientações']){line(field+':',17,false,'#698098');ctx.fillStyle='#dbe4ec';ctx.fillRect(margin,y-7,W-2*margin,1);y+=22;}
    }else line('ROTEIRO AINDA NÃO APROVADO / NÃO CADASTRADO',20,true,'#a34836');
    if(row.roteiro?.instructions){line('ORIENTAÇÕES: '+row.roteiro.instructions,18);}
    if(row.condition!=='aprovado'){ensure(34);line('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',17,true,'#aa6645')}
@@ -405,6 +481,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
   }
   for(let i=0;i<pages.length;i++){
    const c=pages[i],g=c.getContext('2d');g.font='17px Arial';g.fillStyle='#678199';
+   if(s.preview){g.fillStyle='#fff1dd';g.fillRect(margin,H-117,W-2*margin,34);g.font='bold 18px Arial';g.fillStyle='#925b27';g.fillText('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',margin+12,H-94);g.font='17px Arial';g.fillStyle='#678199';}
    g.fillText('COLÉGIO CORA CORALINA · ROTEIROS INSTITUCIONAIS',margin,H-63);
    g.fillText('PÁGINA '+(i+1)+' / '+pages.length,W-margin-135,H-63);
   }
@@ -440,5 +517,5 @@ function managerForm(s){return annualView(s)+planBuilder(s)+progressView(s)+'<di
   try{await fetchData(s);restore(s);render(s);if(role==='gestao'){s.timer=setInterval(async()=>{if(!host.isConnected){clearInterval(s.timer);return;}if(s.planDraft||document.hidden||s.refreshing)return;s.refreshing=true;try{await fetchData(s);render(s)}catch{}finally{s.refreshing=false}},30000);}}catch(e){host.innerHTML='<div class="cr-error">Não foi possível acessar os roteiros: '+esc(e.message)+
    '<p>Confirme seu login individual e atualize a página.</p></div>'}
  }
- window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,annualProgress,planDays};
+ window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,annualProgress,planDays,dayChoices,chooseDaySubject,previewInput};
 })();

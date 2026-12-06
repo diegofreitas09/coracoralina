@@ -140,3 +140,20 @@ assert.equal(reopened.document.revision,original.revision+1);
 assert.equal(reopened.document.reviewedAt,'');
 assert.equal((await call(undefined,'gestao',2027)).documents.find(d=>d.id===original.id).status,'enviado');
 console.log('PASSOU: catálogo por série, vagas, nomes de desligados não ambíguos e reenvio de roteiro aprovado.');
+
+// Seleção múltipla com exclusividade entre dias; prévia antes de salvar ou receber envios.
+const uiRules=window.CoraRoteiros;
+const orderDays=[[],[],[],[]];
+assert.equal(uiRules.chooseDaySubject(orderDays,0,'GRAMÁTICA',true),true);
+assert.equal(uiRules.chooseDaySubject(orderDays,0,'MATEMÁTICA',true),true);
+assert.equal(JSON.stringify(orderDays[0]),JSON.stringify(['GRAMÁTICA','MATEMÁTICA']));
+assert.equal(uiRules.dayChoices(['GRAMÁTICA','MATEMÁTICA','HISTÓRIA'],orderDays,1).includes('MATEMÁTICA'),false);
+assert.equal(uiRules.chooseDaySubject(orderDays,1,'MATEMÁTICA',true),false);
+assert.equal(uiRules.chooseDaySubject(orderDays,0,'MATEMÁTICA',false),true);
+assert.equal(uiRules.chooseDaySubject(orderDays,1,'MATEMÁTICA',true),true);
+const draftPreview=uiRules.previewInput({year:2027,documents:[],composite:[],planDraft:{grade:'6º ano',assessment:'AP2',stage:1,start:'2027-03-01',end:'2027-03-05',orderDays}});
+assert.equal(draftPreview.rows.length,2);assert.equal(draftPreview.rows[0].date,'2027-03-01');assert.equal(draftPreview.rows[1].date,'2027-03-02');assert.equal(draftPreview.rows[0].condition,'sem-roteiro');
+written.length=0;
+const previewPages=uiRules.makePages({year:2027,outputPlan:draftPreview.plan,composite:draftPreview.rows,preview:true});
+assert.ok(previewPages.length>0);assert.ok(written.some(x=>x.text.includes('CONTEÚDO A INSERIR')));assert.ok(written.some(x=>x.text.includes('PRÉVIA PARA CONFERÊNCIA')));assert.ok(written.some(x=>x.text.includes('01/03/2027')));assert.ok(written.some(x=>x.text.includes('02/03/2027')));
+console.log('PASSOU: exclusividade por dia, seleção múltipla e prévia PDF antes do envio.');
