@@ -216,7 +216,7 @@ const collectivePlan={grade:'6º ano',assessment:'AP2',stage:1,start:'2031-03-03
 const createdReviewPlan=await managerCall({operation:'savePlan',plan:collectivePlan,baseRevision:''});assert.equal(createdReviewPlan.ok,true);
 const planId=createdReviewPlan.planId;
 assert.equal((await managerCall({operation:'sendTeamReview',planId})).status,400);
-for(const [person,subject] of [[teacher,'GRAMÁTICA'],[secondTeacher,'MATEMÁTICA']]){const sent=await as(person,{operation:'save',document:{grade:'6º ano',subject,assessment:'AP2',stage:1,sourceText:'Conteúdo confirmado para a série.',blocks:[],confirmed:true,status:'enviado'}});assert.equal(sent.ok,true);assert.equal((await managerCall({operation:'review',authorId:person.id,documentId:sent.document.id,revision:sent.document.revision,status:'aprovado'})).ok,true)}
+for(const [person,subject] of [[teacher,'GRAMÁTICA'],[secondTeacher,'MATEMÁTICA']]){const sent=await as(person,{operation:'save',document:{grade:'6º ano',subject,assessment:'AP2',stage:1,sourceText:'Conteúdo confirmado para a série.',blocks:[{}],confirmed:true,status:'enviado'}});assert.equal(sent.ok,true);assert.equal((await managerCall({operation:'review',authorId:person.id,documentId:sent.document.id,revision:sent.document.revision,status:'aprovado'})).ok,true)}
 const sentTeam=await managerCall({operation:'sendTeamReview',planId});assert.equal(sentTeam.ok,true);const version=sentTeam.review.version;assert.equal(sentTeam.review.responses.length,2);
 assert.equal((await as(outsider)).teamReviews.length,0);assert.equal((await as(teacher)).teamReviews[0].rows.length,2);assert.equal((await as(teacher)).teamReviews[0].responses.length,1);
 const ok={operation:'respondTeamReview',planId,version,status:'ok',confirmed:true};
@@ -227,3 +227,8 @@ const managerState=await managerCall();assert.equal(managerState.teamReviews[0].
 assert.equal((await managerCall({operation:'savePlan',plan:{...collectivePlan,id:planId,items:[{date:'2031-03-05',subject:'GRAMÁTICA'},{date:'2031-03-04',subject:'MATEMÁTICA'}]},baseRevision:managerState.scheduleRevision})).ok,true);
 assert.equal((await managerCall({operation:'finalTeamReview',planId,version})).status,409);assert.equal((await managerCall()).teamReviews[0].stale,true);const resent=await managerCall({operation:'sendTeamReview',planId});assert.notEqual(resent.review.version,version);assert.ok(resent.review.responses.every(p=>p.status==='pendente'));
 console.log('PASSOU: envio coletivo, retorno nominal, isolamento de série, revisão e bloqueio do PDF definitivo.');
+
+// Um professor que salvou a turma mas ainda não vinculou sua disciplina também é destinatário.
+assert.equal((await as(outsider,{operation:'saveGrades',grades:['6º ano','7º ano']})).ok,true);
+assert.equal((await managerCall()).teamReviews[0].stale,true);
+const thirdVersion=await managerCall({operation:'sendTeamReview',planId});assert.equal(thirdVersion.ok,true);assert.equal(thirdVersion.review.responses.length,3);assert.equal((await as(outsider)).teamReviews[0].version,thirdVersion.review.version);
