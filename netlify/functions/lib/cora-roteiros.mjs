@@ -38,7 +38,7 @@ export function departedTeacherIds(people=[]){
   return matches.length===1?[matches[0].id]:[];
  }));
 }
-const tests=['AP2','AD','AR','SONDAGEM','2ª CHAMADA','SIMULADO SAE','OUTRA'];
+const tests=['AP2','AD','AR','RECUPERAÇÃO','SONDAGEM','2ª CHAMADA','SIMULADO SAE','OUTRA'];
 const error=(message,status=400)=>({error:message,status});
 const isYear=x=>Number.isInteger(Number(x))&&Number(x)>=2026&&Number(x)<=2099?Number(x):null;
 const validDate=(value,y)=>{const s=clean(value,10);if(!new RegExp('^'+y+'-[0-9]{2}-[0-9]{2}$').test(s))return false;

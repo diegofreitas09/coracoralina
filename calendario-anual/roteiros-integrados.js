@@ -5,7 +5,7 @@
  const fmt=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4):'A definir';
  const unique=(a)=>[...new Set(a)];
  const inst=new WeakMap();
- const types=['AP2','AD','AR','SONDAGEM','2ª CHAMADA','SIMULADO SAE','OUTRA'];
+ const types=['AP2','AD','AR','RECUPERAÇÃO','SONDAGEM','2ª CHAMADA','SIMULADO SAE','OUTRA'];
  const opt=(items,chosen,placeholder='Selecione')=>'<option value="">'+esc(placeholder)+'</option>'+items.map(s=>'<option '+(s===chosen?'selected ':'')+'value="'+esc(s)+'">'+esc(s)+'</option>').join('');
  const label=(name,value,type='text',required=false)=>'<label>'+esc(name)+'<input name="'+esc(value)+'" type="'+type+'" '+(required?'required ':'')+'maxlength="180"></label>';
  const blank=()=>({book:'',unit:'',chapter:'',theme:'',pages:''});
@@ -417,7 +417,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const W=1190,H=1684,M=52,R=W-M,U=W-M*2,G=20,C=(U-G)/2,BOTTOM=H-104,pages=[];
   // Paleta clara institucional de app-experience.css, independente do modo escuro.
   const blue='#173d62',navy='#0c223c',gold='#dabb76',cream='#fffdf8',rule='#e3e9ef',ink='#233348',muted='#66768a',paleBlue='#eef3f9';
-  const assessmentNames={AP2:'AVALIAÇÃO PARCIAL 2',AD:'AVALIAÇÃO DIAGNÓSTICA',AP1:'AVALIAÇÃO PARCIAL 1'};
+  const assessmentNames={AP2:'AVALIAÇÃO PARCIAL 2 — AP2',AD:'AVALIAÇÃO DIAGNÓSTICA — AD',AR:'AVALIAÇÃO DE RECOMPOSIÇÃO — AR',AP1:'AVALIAÇÃO PARCIAL 1 — AP1','RECUPERAÇÃO':'AVALIAÇÃO DE RECUPERAÇÃO'};
   const entries=(s.composite||[]).filter(x=>x.date||(s.preview&&x.day)).slice().sort((a,b)=>a.grade.localeCompare(b.grade,'pt-BR')||(s.preview&&a.day&&b.day?a.day-b.day||(a.order||0)-(b.order||0):byDate(a,b)));
   const groupKey=r=>[r.grade,r.assessment,r.stage].join('|'),dayKey=r=>r.date||('day-'+r.day);
   const dateLabel=r=>r.date?fmt(r.date):'A definir';
@@ -428,25 +428,26 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const font=(size,bold=false)=>{ctx.font=(bold?'bold ':'')+size+'px Arial'};
   const txt=(str,x,baseline,size=20,bold=false,color=ink)=>{font(size,bold);ctx.fillStyle=color;ctx.fillText(String(str??''),x,baseline)};
   const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
+  const center=(str,x,baseline,size=20,bold=false,color=ink)=>{font(size,bold);txt(str,x-ctx.measureText(String(str??'')).width/2,baseline,size,bold,color)};
   const lines=(str,width,size=20,bold=false)=>{font(size,bold);const result=[];for(const row of wrap(ctx,String(str??''),width)){if(ctx.measureText(row).width<=width){result.push(row);continue}let run='';for(const ch of row){if(run&&ctx.measureText(run+ch).width>width){result.push(run);run=ch}else run+=ch}if(run)result.push(run)}return result};
   const page=()=>{
    const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');pages.push(canvas);
-   rect(0,0,W,H,'#ffffff');rect(0,0,W,166,navy);rect(0,166,W,5,gold);
-   const logo=s.brandLogo,logoBox={x:M,y:19,w:130,h:132},tx=logo?M+158:M;
+   rect(0,0,W,H,'#ffffff');rect(0,0,W,10,navy);rect(0,10,W,4,gold);
+   const logo=s.brandLogo,logoBox={x:M,y:22,w:125,h:132},tx=logo?M+151:M;
    if(logo){
-    rect(logoBox.x,logoBox.y,logoBox.w,logoBox.h,'#ffffff');
     const lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height;
     if(lw>0&&lh>0){
-     const factor=Math.min((logoBox.w-10)/lw,(logoBox.h-10)/lh),dw=lw*factor,dh=lh*factor;
+     const factor=Math.min(logoBox.w/lw,logoBox.h/lh),dw=lw*factor,dh=lh*factor;
      ctx.drawImage(logo,logoBox.x+(logoBox.w-dw)/2,logoBox.y+(logoBox.h-dh)/2,dw,dh);
     }
    }
-   txt('COLÉGIO CORA CORALINA',tx,45,19,true,gold);
+   txt('COLÉGIO CORA CORALINA',tx,43,19,true,blue);
    const title=assessmentNames[meta.assessment]||String(meta.assessment||'ROTEIRO DAS AVALIAÇÕES').toUpperCase();
-   let titleSize=36;font(titleSize,true);while(titleSize>20&&ctx.measureText(title).width>R-tx){titleSize--;font(titleSize,true)}
-   txt(title,tx,86,titleSize,true,'#ffffff');
-   txt([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),tx,118,23,true,'#ffffff');
-   if(meta.start||meta.end)txt('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),tx,145,17,false,'#e3e9ef');
+   let titleSize=34;font(titleSize,true);while(titleSize>18&&ctx.measureText(title).width>R-tx){titleSize--;font(titleSize,true)}
+   txt(title,tx,82,titleSize,true,navy);
+   txt([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),tx,114,23,true,blue);
+   if(meta.start||meta.end)txt('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),tx,140,17,false,muted);
+   rect(M,163,U,3,gold);
    y=185;
    if(continuation){txt('ROTEIRO DE ESTUDOS · CONTINUAÇÃO',M,y+14,16,true,muted);y+=28}
   };
@@ -454,19 +455,20 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const ensure=h=>{if(y+h>BOTTOM)next()};
   const groupsFor=rows=>{const groups=new Map();for(const row of rows){const key=dayKey(row);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row)}return [...groups.values()]};
   function summary(groups){
-   txt('DATA / DISCIPLINAS',M,y+19,20,true,blue);y+=28;
-   const dateW=205,headH=32;
-   rect(M,y,U,headH,blue);txt('DATA',M+12,y+23,17,true,'#fff');txt('DISCIPLINAS',M+dateW+12,y+23,17,true,'#fff');y+=headH;
+   const tableW=Math.round(U*.78),tableX=(W-tableW)/2,dateW=Math.round(tableW*.29),headH=30;
+   const tableTitle=()=>{center('DATA / DISCIPLINAS',W/2,y+18,18,true,navy);y+=25;rect(tableX,y,tableW,headH,gold);center('DATA',tableX+dateW/2,y+21,17,true,navy);center('DISCIPLINAS',tableX+dateW+(tableW-dateW)/2,y+21,17,true,navy);y+=headH;};
+   tableTitle();
    for(let n=0;n<groups.length;n++){
-    const group=groups[n],first=group[0],subjects=lines(group.map(r=>r.subject).join('  ·  '),U-dateW-24,18,true),height=Math.max(45,subjects.length*23+14);
-    if(y+height>BOTTOM){next();rect(M,y,U,headH,blue);txt('DATA',M+12,y+23,17,true,'#fff');txt('DISCIPLINAS',M+dateW+12,y+23,17,true,'#fff');y+=headH}
-    rect(M,y,U,height,n%2?cream:paleBlue);rect(M+dateW,y,1,height,rule);
-    txt(dateLabel(first),M+12,y+18,17,true,blue);
-    if(first.date)txt(weekday(first.date),M+12,y+35,14,false,muted);
-    subjects.forEach((line,k)=>txt(line,M+dateW+12,y+20+k*23,18,true,ink));
-    rect(M,y+height-1,U,1,rule);y+=height;
+    const group=groups[n],first=group[0],subjects=lines(group.map(r=>r.subject).join('  ·  '),tableW-dateW-22,17,true),height=Math.max(38,subjects.length*20+10);
+    if(y+height>BOTTOM){next();tableTitle()}
+    rect(tableX,y,tableW,height,n%2?'#fffdf8':'#f5ecd6');rect(tableX+dateW,y,1,height,'#dfcca3');
+    const dateCenter=tableX+dateW/2,subjectCenter=tableX+dateW+(tableW-dateW)/2;
+    center(dateLabel(first),dateCenter,y+(first.date?15:height/2+5),16,true,navy);
+    if(first.date)center(weekday(first.date),dateCenter,y+31,13,false,muted);
+    subjects.forEach((line,k)=>center(line,subjectCenter,y+(height-subjects.length*20)/2+16+k*20,17,true,ink));
+    rect(tableX,y+height-1,tableW,1,'#dfcca3');y+=height;
    }
-   y+=18;
+   y+=16;
   }
   const bodyLines=(row,width)=>{
    const data=[];const add=(value,size=19,bold=false,color=ink)=>{if(!value)return;for(const line of lines(value,width-22,size,bold))data.push({text:line,size,bold,color,h:size+5})};
@@ -483,9 +485,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   function dayHeading(group,continued=false){
    const first=group[0],left=first.date?dateLabel(first)+' · '+weekday(first.date):'Data a definir';
    const subjectLines=lines(group.map(r=>r.subject).join(' · '),U-340,16,true),h=Math.max(43,subjectLines.length*20+12);
-   rect(M,y,U,h,blue);rect(M,y,5,h,gold);
-   txt(left+(continued?' (cont.)':''),M+12,y+24,17,true,'#ffffff');
-   subjectLines.forEach((line,k)=>txt(line,M+335,y+20+k*20,16,true,'#ffffff'));y+=h+7;
+   rect(M,y,U,h,'#eef3f9');rect(M,y,5,h,blue);rect(M,y+h-1,U,1,gold);
+   txt(left+(continued?' (cont.)':''),M+12,y+24,17,true,blue);
+   subjectLines.forEach((line,k)=>txt(line,M+335,y+20+k*20,16,true,blue));y+=h+7;
   }
   function pair(group,rows,fullWidth=false){
    const widths=rows.map(()=>fullWidth?U:C);
@@ -533,11 +535,11 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   }
   for(let n=0;n<pages.length;n++){
    ctx=pages[n].getContext('2d');
-   if(s.preview){rect(M,H-97,U,26,'#fff2dd');txt('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',M+8,H-78,15,true,'#925b27')}
-   rect(M,H-62,U,46,cream);rect(M,H-62,U,2,gold);
-   txt('COLÉGIO CORA CORALINA',M,H-42,15,true,blue);
-   txt('(85) 99866-0085  ·  @COLEGIO_CORA_CORALINA',M,H-20,15,false,muted);
-   txt('PÁGINA '+(n+1)+' / '+pages.length,R-140,H-20,15,false,muted);
+   if(s.preview){rect(M,H-100,U,23,'#fff2dd');center('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',W/2,H-83,14,true,'#925b27')}
+   rect(0,H-72,W,72,navy);rect(0,H-72,W,3,gold);
+   center('COLÉGIO CORA CORALINA',W/2,H-50,15,true,gold);
+   center('(85) 99866-0085  ·  @COLEGIO_CORA_CORALINA',W/2,H-30,16,true,'#ffffff');
+   center('PÁGINA '+(n+1)+' / '+pages.length,W/2,H-10,12,false,'#e3e9ef');
   }
   return pages;
  }

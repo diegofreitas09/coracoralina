@@ -164,7 +164,7 @@ const layoutDays=[['INTERPRETAÇÃO','PRODUÇÃO TEXTUAL'],['HISTÓRIA','GRAMÁT
 const layoutInput=uiRules.previewInput({year:2027,documents:[],composite:[],planDraft:{grade:'6º ano',assessment:'AP2',stage:1,start:'2027-03-01',end:'2027-03-05',orderDays:layoutDays}});
 const layoutPages=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:layoutInput.rows,preview:true});
 assert.equal(layoutPages.length,1,'Nove disciplinas sem conteúdo devem caber em uma página');
-assert.ok(written.some(x=>x.text==='AVALIAÇÃO PARCIAL 2'));
+assert.ok(written.some(x=>x.text==='AVALIAÇÃO PARCIAL 2 — AP2'));
 assert.equal(written.filter(x=>x.text.includes('6º ANO')).length,1);
 assert.ok(written.some(x=>x.text.includes('@COLEGIO_CORA_CORALINA')));
 assert.ok(written.some(x=>x.text==='INTERPRETAÇÃO'&&x.x<595));assert.ok(written.some(x=>x.text==='PRODUÇÃO TEXTUAL'&&x.x>595));
@@ -190,3 +190,16 @@ drawn.length=0;
 const brandedLong=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:longRows,brandLogo});
 assert.equal(drawn.length,brandedLong.length,'Logo também nas páginas adicionais e versão definitiva');
 console.log('PASSOU: brasão institucional, proporção, paleta oficial e PDF de uma página.');
+
+// Informativo centralizado, logo sem cartão e modalidades completas.
+for(const [assessment,expected] of [['AP2','AVALIAÇÃO PARCIAL 2 — AP2'],['AD','AVALIAÇÃO DIAGNÓSTICA — AD'],['AR','AVALIAÇÃO DE RECOMPOSIÇÃO — AR'],['RECUPERAÇÃO','AVALIAÇÃO DE RECUPERAÇÃO']]){
+ written.length=0;fills.length=0;drawn.length=0;
+ const rows=layoutInput.rows.map(r=>({...r,assessment}));
+ uiRules.makePages({year:2027,outputPlan:{...layoutInput.plan,assessment},composite:rows,preview:true,brandLogo});
+ assert.ok(written.some(x=>x.text===expected));
+ const header=fills.find(x=>x.color==='#dabb76'&&x.h===30);assert.ok(header&&header.w<1000&&header.x>100);assert.equal(header.x+header.w/2,595);
+ const footer=written.find(x=>x.text.includes('@COLEGIO_CORA_CORALINA'));assert.ok(Math.abs(footer.x+footer.text.length*5-595)<1);
+ assert.equal(drawn.length,1);assert.ok(!fills.some(x=>x.color==='#ffffff'&&x.x===52&&x.y===22),'Sem cartão branco atrás do brasão');
+}
+assert.ok((await call(undefined,'gestao',2027)).types.tests.includes('RECUPERAÇÃO'));
+console.log('PASSOU: modalidades, informativo dourado centralizado e rodapé centralizado.');
