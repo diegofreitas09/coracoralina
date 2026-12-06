@@ -49,6 +49,9 @@ const testOf=x=>tests.find(v=>normalize(v)===normalize(x))||'';
 const assignmentsKey=(y,id)=>'assign/'+y+'/'+encodeURIComponent(String(id));
 const docsKey=(y,id)=>'docs/'+y+'/'+encodeURIComponent(String(id));
 const scheduleKey=y=>'schedule/'+y;
+const teacherGradesKey=(y,id)=>'teacher-grades/'+y+'/'+encodeURIComponent(String(id));
+const orderKey=(g,a)=>g+'|'+a;
+function cleanOrder(g,days){if(!Array.isArray(days)||days.length<4||days.length>62)return null;const seen=new Set(),out=[];for(const day of days){if(!Array.isArray(day))return null;const row=[];for(const raw of day){const x=subjectOf(g,raw);if(!x||seen.has(x))return null;seen.add(x);row.push(x)}out.push(row)}return out}
 const read=async(key,fallback)=>await store().get(key,{type:'json',consistency:'strong'})||fallback;
 const write=async(key,data)=>store().setJSON(key,data);
 const uid=x=>clean(x,160);
@@ -223,7 +226,7 @@ export async function roteiroAction({role,member,request,url}){
     canvaReport:isManager&&year===2026?CANVA_IMPORT_REPORT:null,
     teacherLinks:isManager?teacherLinks:[],people:isManager?people:[],assignments,vacancies,selfConfirmed:!isManager&&(await read(assignmentsKey(year,member.id),{})).source==='autocadastro-professor'};
   }
-  return {year,types:supported,vacancies,profileSegments:isManager?[]:(await read(assignmentsKey(year,member.id),{})).segments||member.segments||[],people:isManager?people:[],assignments,documents,schedule,plans:isManager?allSchedule.plans:[],scheduleRevision:allSchedule.updatedAt||'',
+  return {year,workspaceId:isManager?'gestao':member.id,selectedGrades:isManager?null:(await read(teacherGradesKey(year,member.id),{})).grades||null,orders:isManager?allSchedule.orders||{}:{},types:supported,vacancies,profileSegments:isManager?[]:(await read(assignmentsKey(year,member.id),{})).segments||member.segments||[],people:isManager?people:[],assignments,documents,schedule,plans:isManager?allSchedule.plans:[],scheduleRevision:allSchedule.updatedAt||'',
    templates:isManager?[]:templates,
    canvaReport:isManager&&year===2026?CANVA_IMPORT_REPORT:null,
    teacherLinks:isManager?teacherLinks:[],
@@ -259,6 +262,20 @@ export async function roteiroAction({role,member,request,url}){
   }
   return {ok:true,applied};
  }
+ if(operation==='saveGrades'){
+  if(isManager||!member||!['Professor','Coordenação'].includes(member.profile))return error('Entre com sua conta individual.',403);
+  const chosen=Array.isArray(body.grades)?[...new Set(body.grades.map(gradeOf))]:[];
+  if(!chosen.length||chosen.some(g=>!g))return error('Selecione ao menos uma turma válida.');
+  await write(teacherGradesKey(year,member.id),{grades:chosen,updatedAt:new Date().toISOString()});return {ok:true};
+ }
+ if(operation==='saveOrder'){
+  if(!isManager)return error('Somente a Gestão organiza as provas.',403);
+  const grade=gradeOf(body.grade),assessment=testOf(body.assessment),days=grade&&assessment?cleanOrder(grade,body.days):null;
+  if(!days)return error('Confira as disciplinas e a ordem.');
+  const saved=scheduleBundle(await read(scheduleKey(year),{items:[]}));
+  if(String(body.baseRevision||'')!==String(saved.updatedAt||''))return error('O cronograma mudou. Atualize os dados.',409);
+  await write(scheduleKey(year),{...saved,year,orders:{...(saved.orders||{}),[orderKey(grade,assessment)]:days},updatedAt:new Date().toISOString()});return {ok:true};
+ }
  if(operation==='savePlan'){
   if(!isManager)return error('Somente a Gestão organiza os cronogramas.',403);
   const plan=cleanPlan(body.plan,year);if(!plan)return error('Confira série, modalidade, etapa, período (até 62 dias) e disciplinas de cada data.');
@@ -270,7 +287,8 @@ export async function roteiroAction({role,member,request,url}){
   const rest=saved.items.filter(row=>row.planId!==id);
   if(rest.some(row=>rows.some(r=>idFor(r)===idFor(row)&&r.date===row.date)))return error('Uma avaliação igual já está em outro roteiro. Edite o roteiro existente.');
   const {items,...metadata}=plan;
-  const result={year,plans:[...saved.plans.filter(p=>p.id!==id),{...metadata,id}],items:[...rest,...rows],updatedAt:new Date().toISOString()};
+  const order=body.plan.orderDays===undefined?null:cleanOrder(plan.grade,body.plan.orderDays);if(body.plan.orderDays!==undefined&&!order)return error('Confira a ordem das disciplinas.');
+  const result={...saved,year,orders:{...(saved.orders||{}),...(order?{[orderKey(plan.grade,plan.assessment)]:order}:{})},plans:[...saved.plans.filter(p=>p.id!==id),{...metadata,id}],items:[...rest,...rows],updatedAt:new Date().toISOString()};
   await write(scheduleKey(year),result);return {ok:true,planId:id};
  }
  if(operation==='selfAssign'){
@@ -280,6 +298,7 @@ export async function roteiroAction({role,member,request,url}){
   if(items.some(x=>!x))return error('Série ou disciplina inválida.');
   const selectedSegments=Array.isArray(body.segments)?body.segments:[...new Set(items.map(x=>requiredSegment(x.grade)))];
   if(!selectedSegments.length||selectedSegments.some(x=>!segments[x])||items.some(x=>!selectedSegments.includes(requiredSegment(x.grade))))return error('Confira os segmentos selecionados e as turmas vinculadas.');
+  const chosen=(await read(teacherGradesKey(year,member.id),{})).grades;if(chosen&&items.some(x=>!chosen.includes(x.grade)))return error('Salve primeiro as turmas desta disciplina.');
   const unique=items.filter((x,i)=>items.findIndex(y=>y.grade===x.grade&&y.subject===x.subject)===i);
   await write(assignmentsKey(year,member.id),{year,teacherId:member.id,items:unique,segments:[...new Set(selectedSegments)],source:'autocadastro-professor',supplementArtsPhysics2026:true,updatedAt:new Date().toISOString()});
   return {ok:true,items:unique};
@@ -314,6 +333,7 @@ export async function roteiroAction({role,member,request,url}){
   const doc=cleanDoc({...input,grade,subject,sourcePage:template?.sourcePage||null,sourceYear:template?.sourceYear||null,sourceType:template?.sourceType||null,sourceDesignId:template?.sourceDesignId||null},old,member,year);
   if(!doc)return error('Informe série, disciplina, etapa, modelo e conteúdo.');
   if(doc.error)return error(doc.error);
+  doc.history=[...(old?.history||(old?[{status:old.status,at:old.reviewedAt||old.updatedAt,note:old.reviewNote||''}]:[])),{status:doc.status,at:doc.updatedAt}].slice(-100);
   if(old)docs.splice(docs.findIndex(e=>idFor(e)===id),1,doc);else docs.push(doc);
   await write(docsKey(year,member.id),{year,items:docs});
   return {ok:true,document:doc};
@@ -327,7 +347,7 @@ export async function roteiroAction({role,member,request,url}){
   if(doc.status!=='enviado'&&!(status==='devolvido'&&doc.status==='aprovado'))return error('O professor precisa enviar o roteiro antes da aprovação.',409);
   if(Number(body.revision)!==Number(doc.revision))return error('O roteiro foi modificado. Atualize antes de aprovar.',409);
   doc.status=status;doc.reviewNote=clean(body.reviewNote,600);doc.reviewedAt=new Date().toISOString();doc.reviewedBy='Gestão';
-  doc.revision++;await write(docsKey(year,person.id),{year,items:docs});return {ok:true,document:doc};
+  doc.history=[...(doc.history||[]),{status,at:doc.reviewedAt,note:doc.reviewNote}].slice(-100);doc.revision++;await write(docsKey(year,person.id),{year,items:docs});return {ok:true,document:doc};
  }
  if(operation==='schedule'){
   if(!isManager)return error('Apenas a Gestão define o calendário de provas.',403);
