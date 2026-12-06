@@ -465,7 +465,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const page=()=>{
    const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');pages.push(canvas);
    rect(0,0,W,H,'#ffffff');rect(0,0,W,10,navy);rect(0,10,W,4,gold);
-   const logo=s.brandLogo,logoBox={x:M,y:22,w:125,h:132},tx=logo?M+151:M;
+   const logo=s.brandLogo,logoBox={x:M,y:22,w:125,h:132},mid=W/2;
+   // Reserva simétrica: o brasão à esquerda nunca desloca o eixo central do título.
+   const headerWidth=U-2*(logo?logoBox.w+20:0);
    if(logo){
     const lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height;
     if(lw>0&&lh>0){
@@ -473,15 +475,15 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
      ctx.drawImage(logo,logoBox.x+(logoBox.w-dw)/2,logoBox.y+(logoBox.h-dh)/2,dw,dh);
     }
    }
-   txt('COLÉGIO CORA CORALINA',tx,43,19,true,blue);
+   center('COLÉGIO CORA CORALINA',mid,40,21,true,blue);
    const title=assessmentNames[meta.assessment]||String(meta.assessment||'ROTEIRO DAS AVALIAÇÕES').toUpperCase();
-   let titleSize=34;font(titleSize,true);while(titleSize>18&&ctx.measureText(title).width>R-tx){titleSize--;font(titleSize,true)}
-   txt(title,tx,82,titleSize,true,navy);
-   txt([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),tx,114,23,true,blue);
-   if(meta.start||meta.end)txt('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),tx,140,17,false,muted);
+   let titleSize=44;font(titleSize,true);while(titleSize>20&&ctx.measureText(title).width>headerWidth){titleSize--;font(titleSize,true)}
+   center(title,mid,84,titleSize,true,navy);
+   center([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),mid,118,26,true,blue);
+   if(meta.start||meta.end)center('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),mid,145,19,false,muted);
    rect(M,163,U,3,gold);
    y=185;
-   if(continuation){txt('ROTEIRO DE ESTUDOS · CONTINUAÇÃO',M,y+14,16,true,muted);y+=28}
+   if(continuation){center('ROTEIRO DE ESTUDOS · CONTINUAÇÃO',W/2,y+14,16,true,muted);y+=28}
   };
   const next=()=>{continuation=true;page()};
   const ensure=h=>{if(y+h>BOTTOM)next()};

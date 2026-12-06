@@ -68,7 +68,7 @@ assert.equal(manager.schedule.length,3,'Um roteiro não pode apagar o de outra s
 import fs from 'node:fs';
 import vm from 'node:vm';
 const window={},written=[],drawn=[],fills=[];
-const ctx={fillRect(x,y,w,h){fills.push({x,y,w,h,color:this.fillStyle})},drawImage(img,x,y,w,h){drawn.push({img,x,y,w,h})},fillText(text,x,y){written.push({text,x,y})},measureText(t){return {width:String(t).length*10}}};
+const ctx={fillRect(x,y,w,h){fills.push({x,y,w,h,color:this.fillStyle})},drawImage(img,x,y,w,h){drawn.push({img,x,y,w,h})},fillText(text,x,y){written.push({text,x,y,font:this.font})},measureText(t){return {width:String(t).length*10}}};
 const document={hidden:false,createElement:()=>({getContext:()=>ctx})};
 vm.runInNewContext(fs.readFileSync(new URL('./roteiros-integrados.js',import.meta.url),'utf8'),{window,document,console,Image:class {naturalWidth=286;naturalHeight=358;set src(v){this.source=v;this.onload()}},setInterval:()=>1,clearInterval(){}});
 const ui={...manager,planId:created.planId};
@@ -232,3 +232,15 @@ console.log('PASSOU: envio coletivo, retorno nominal, isolamento de série, revi
 assert.equal((await as(outsider,{operation:'saveGrades',grades:['6º ano','7º ano']})).ok,true);
 assert.equal((await managerCall()).teamReviews[0].stale,true);
 const thirdVersion=await managerCall({operation:'sendTeamReview',planId});assert.equal(thirdVersion.ok,true);assert.equal(thirdVersion.review.responses.length,3);assert.equal((await as(outsider)).teamReviews[0].version,thirdVersion.review.version);
+
+// Cabeçalho centralizado na página, com brasão à esquerda e reserva simétrica.
+for(const [assessment,expected] of [['AP2','AVALIAÇÃO PARCIAL 2 — AP2'],['AD','AVALIAÇÃO DIAGNÓSTICA — AD'],['AR','AVALIAÇÃO DE RECOMPOSIÇÃO — AR'],['RECUPERAÇÃO','AVALIAÇÃO DE RECUPERAÇÃO']]){
+ written.length=0;drawn.length=0;
+ const headerPages=uiRules.makePages({year:2027,outputPlan:{...layoutInput.plan,assessment},composite:layoutInput.rows.map(row=>({...row,assessment})),preview:true,brandLogo});
+ assert.equal(headerPages.length,1);
+ const header=written.filter(x=>x.y>=20&&x.y<=145);
+ for(const label of ['COLÉGIO CORA CORALINA',expected,'6º ANO  ·  2027  ·  1ª ETAPA','PERÍODO: 01/03/2027 A 05/03/2027']){const item=header.find(x=>x.text===label);assert.ok(item,'Cabeçalho: '+label);assert.equal(item.x+item.text.length*5,595,'Eixo central da página');}
+ const title=header.find(x=>x.text===expected);assert.ok(parseInt(title.font.match(/\\d+/)[0])>=40,'Título maior e destacado');
+ assert.ok(title.x>=drawn[0].x+drawn[0].w+10,'Título sem sobreposição ao brasão');
+}
+console.log('PASSOU: cabeçalho simétrico, títulos centralizados, brasão e paginação preservados.');
