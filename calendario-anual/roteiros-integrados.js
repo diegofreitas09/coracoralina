@@ -466,7 +466,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
    const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');pages.push(canvas);
    rect(0,0,W,H,'#ffffff');rect(0,0,W,10,navy);rect(0,10,W,4,gold);
    const logo=s.brandLogo,logoBox={x:M,y:22,w:125,h:132},mid=W/2;
-   // Reserva simétrica: o brasão à esquerda nunca desloca o eixo central do título.
+   // Reserva simétrica dos dois lados: o brasão à esquerda nunca desloca o eixo central do título.
    const headerWidth=U-2*(logo?logoBox.w+20:0);
    if(logo){
     const lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height;
