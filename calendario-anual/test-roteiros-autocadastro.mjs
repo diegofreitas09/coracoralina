@@ -3,7 +3,8 @@ import {mock} from 'node:test';
 const data=new Map();
 const teacher={id:'test-teacher',name:'Docente Teste',email:'docente@example.test',profile:'Professor',segments:['Ensino Fundamental II'],status:'Ativo'};
 mock.module('@netlify/blobs',{namedExports:{getStore:()=>({get:async key=>structuredClone(data.get(key)||null),setJSON:async(key,value)=>data.set(key,structuredClone(value))})}});
-mock.module('../netlify/functions/lib/cora-team-auth.mjs',{namedExports:{listEmployees:async()=>({members:[teacher]})}});
+const testRoster=[teacher];
+mock.module('../netlify/functions/lib/cora-team-auth.mjs',{namedExports:{listEmployees:async()=>({members:testRoster})}});
 const {roteiroAction,departedTeacherIds}=await import('../netlify/functions/lib/cora-roteiros.mjs');
 const call=(body,role='equipe',year=2027)=>{
  const url=new URL('https://escola.test/calendario-anual/api?action=roteiros&year='+year);
@@ -203,3 +204,26 @@ for(const [assessment,expected] of [['AP2','AVALIAÇÃO PARCIAL 2 — AP2'],['AD
 }
 assert.ok((await call(undefined,'gestao',2027)).types.tests.includes('RECUPERAÇÃO'));
 console.log('PASSOU: modalidades, informativo dourado centralizado e rodapé centralizado.');
+
+// Conferência coletiva: todos os professores da série, isolamento e bloqueio da versão alterada.
+const secondTeacher={...teacher,id:'second',name:'Segundo Docente',email:'segundo@example.test'},outsider={...teacher,id:'outsider',name:'Outra Série',email:'outra@example.test'};
+testRoster.push(secondTeacher,outsider);
+const collectiveYear=2031;
+const as=(person,body)=>{const url=new URL('https://escola.test/calendario-anual/api?action=roteiros&year='+collectiveYear);return roteiroAction({role:'equipe',member:person,url,request:new Request(url,{method:body?'POST':'GET',headers:{'x-cora-request':'portal'},...(body?{body:JSON.stringify(body)}:{})})})};
+const managerCall=body=>call(body,'gestao',collectiveYear);
+for(const [person,grade,subject] of [[teacher,'6º ano','GRAMÁTICA'],[secondTeacher,'6º ano','MATEMÁTICA'],[outsider,'7º ano','MATEMÁTICA']])assert.equal((await as(person,{operation:'selfAssign',items:[{grade,subject}]})).ok,true);
+const collectivePlan={grade:'6º ano',assessment:'AP2',stage:1,start:'2031-03-03',end:'2031-03-07',items:[{date:'2031-03-03',subject:'GRAMÁTICA'},{date:'2031-03-04',subject:'MATEMÁTICA'}]};
+const createdReviewPlan=await managerCall({operation:'savePlan',plan:collectivePlan,baseRevision:''});assert.equal(createdReviewPlan.ok,true);
+const planId=createdReviewPlan.planId;
+assert.equal((await managerCall({operation:'sendTeamReview',planId})).status,400);
+for(const [person,subject] of [[teacher,'GRAMÁTICA'],[secondTeacher,'MATEMÁTICA']]){const sent=await as(person,{operation:'save',document:{grade:'6º ano',subject,assessment:'AP2',stage:1,sourceText:'Conteúdo confirmado para a série.',blocks:[],confirmed:true,status:'enviado'}});assert.equal(sent.ok,true);assert.equal((await managerCall({operation:'review',authorId:person.id,documentId:sent.document.id,revision:sent.document.revision,status:'aprovado'})).ok,true)}
+const sentTeam=await managerCall({operation:'sendTeamReview',planId});assert.equal(sentTeam.ok,true);const version=sentTeam.review.version;assert.equal(sentTeam.review.responses.length,2);
+assert.equal((await as(outsider)).teamReviews.length,0);assert.equal((await as(teacher)).teamReviews[0].rows.length,2);assert.equal((await as(teacher)).teamReviews[0].responses.length,1);
+const ok={operation:'respondTeamReview',planId,version,status:'ok',confirmed:true};
+assert.equal((await as(outsider,ok)).status,403);assert.equal((await as(teacher,ok)).ok,true);assert.equal((await managerCall({operation:'finalTeamReview',planId,version})).status,409);
+assert.equal((await as(secondTeacher,{...ok,status:'ajuste',note:'Conferir páginas'})).ok,true);assert.equal((await managerCall({operation:'finalTeamReview',planId,version})).status,409);
+assert.equal((await as(secondTeacher,ok)).ok,true);assert.equal((await managerCall({operation:'finalTeamReview',planId,version})).ok,true);
+const managerState=await managerCall();assert.equal(managerState.teamReviews[0].ready,true);assert.equal(managerState.teamReviews[0].responses.filter(p=>p.status==='ok').length,2);
+assert.equal((await managerCall({operation:'savePlan',plan:{...collectivePlan,id:planId,items:[{date:'2031-03-05',subject:'GRAMÁTICA'},{date:'2031-03-04',subject:'MATEMÁTICA'}]},baseRevision:managerState.scheduleRevision})).ok,true);
+assert.equal((await managerCall({operation:'finalTeamReview',planId,version})).status,409);assert.equal((await managerCall()).teamReviews[0].stale,true);const resent=await managerCall({operation:'sendTeamReview',planId});assert.notEqual(resent.review.version,version);assert.ok(resent.review.responses.every(p=>p.status==='pendente'));
+console.log('PASSOU: envio coletivo, retorno nominal, isolamento de série, revisão e bloqueio do PDF definitivo.');

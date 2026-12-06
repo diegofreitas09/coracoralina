@@ -21,7 +21,7 @@
  const stageSelect=stage=>[1,2,3,4].map(n=>'<option '+(Number(stage)===n?'selected ':'')+'value="'+n+'">'+n+'ª etapa</option>').join('');
  function api(s,body,params=''){return s.api('roteiros',body,'year='+s.year+(params?'&'+params:''))}
  async function fetchData(s){const answer=await api(s,undefined);
-  s.types=answer.types;s.profileSegments=answer.profileSegments||[];s.people=answer.people||[];s.assignments=answer.assignments||[];s.documents=answer.documents||[];
+  s.teamReviews=answer.teamReviews||[];s.types=answer.types;s.profileSegments=answer.profileSegments||[];s.people=answer.people||[];s.assignments=answer.assignments||[];s.documents=answer.documents||[];
   s.plans=answer.plans||[];s.scheduleRevision=answer.scheduleRevision||'';if(!s.planId&&s.plans.length)s.planId=s.plans[0].id;s.schedule=answer.schedule||[];s.composite=answer.composite||[];s.loaded=true;
   s.workspaceId=answer.workspaceId||'';s.orders=answer.orders||{};s.savedGrades=answer.selectedGrades||null;s.templates=answer.templates||[];s.teacherLinks=answer.teacherLinks||[];s.vacancies=answer.vacancies||[];
   s.canvaReport=answer.canvaReport||null;s.canvaSource=answer.canvaSource||null;
@@ -223,9 +223,9 @@
  }
  function progressView(s){
   if(!activePlan(s))return '<section class="cr-card">Crie ou selecione um roteiro para acompanhar os professores.</section>';
-  const p=progressData(s),ready=p.rows.length&&p.rows.every(x=>x.condition==='aprovado')&&!p.pending.length&&!p.unassigned.length;
+  const p=progressData(s),ready=p.rows.length&&p.rows.every(x=>x.condition==='aprovado')&&p.tasks.every(x=>x.status==='aprovado')&&!p.unassigned.length;
   return '<section class="cr-card"><h3>Andamento dos roteiros</h3><div class="cr-progress-grid">'+[
-   [p.tasks.length,'Entregas previstas'],[p.teachers,'Professores com envio pendente'],[p.tasks.filter(x=>x.status==='enviado').length,'Aguardando análise'],[p.tasks.filter(x=>x.status==='aprovado').length,'Aprovados'],[p.unassigned.length,'Disciplinas sem professor vinculado']].map(([n,t])=>'<div><strong>'+n+'</strong><span>'+t+'</span></div>').join('')+'</div><p>'+(ready?'Tudo organizado: roteiro liberado para baixar.':'Acompanhe abaixo os envios e as correções pendentes.')+'</p>'+
+   [p.tasks.length,'Entregas previstas'],[p.teachers,'Professores com envio pendente'],[p.tasks.filter(x=>x.status==='enviado').length,'Aguardando análise'],[p.tasks.filter(x=>x.status==='aprovado').length,'Aprovados'],[p.unassigned.length,'Disciplinas sem professor vinculado']].map(([n,t])=>'<div><strong>'+n+'</strong><span>'+t+'</span></div>').join('')+'</div><p>'+(ready?'Conteúdos aprovados: encaminhe o roteiro consolidado para a equipe conferir.':'Acompanhe abaixo os envios e as correções pendentes.')+'</p>'+
    '<ul>'+p.pending.map(x=>'<li><b>'+esc(x.teacher.name)+'</b> · '+esc(x.row.subject)+' · '+(x.status==='devolvido'?'Devolvido para correção':x.status==='rascunho'?'Rascunho, ainda não enviado':'Não enviado')+'</li>').join('')+p.unassigned.map(x=>'<li>'+esc(x.subject)+' · aguardando autocadastro de um professor nesta série.</li>').join('')+'</ul><p class="cr-help">Os números consideram as disciplinas deste cronograma e os vínculos salvos pelos professores. Atualização automática a cada 30 segundos fora da edição.</p></section>';
  }
  function documentList(s){
@@ -243,12 +243,34 @@
     (d.status==='enviado'||d.status==='aprovado'?'<button data-review="devolvido" data-author="'+esc(d.authorId)+'" data-doc="'+esc(d.id)+'" data-revision="'+d.revision+'" class="cr-btn">Devolver</button>':'')+'</div></article>').join('')+'</div>':'<div class="cr-empty">Ainda não há roteiros digitados por professores neste ano.</div>')+
    '</section>';
  }
+ function selectedReview(s){return (s.teamReviews||[]).find(r=>r.plan.id===s.planId)}
+ function reviewManager(s){
+  const plan=activePlan(s);if(!plan)return '';
+  const p=progressData(s),record=selectedReview(s),canSend=!s.planDraft&&p.rows.length&&p.rows.every(r=>r.condition==='aprovado')&&p.tasks.every(t=>t.status==='aprovado')&&!p.unassigned.length;
+  const approved=record?.responses.filter(x=>x.status==='ok').length||0,total=record?.responses.length||0;
+  return '<section class="cr-card cr-team-review"><h3>Conferência final pela equipe</h3><p>'+esc(plan.grade)+' · '+esc(plan.assessment)+' · '+plan.stage+'ª etapa</p>'+
+   (record?'<div class="cr-review-total"><strong>'+approved+' / '+total+' OK</strong><span>'+esc(record.stale?'Versão alterada — reenviar para nova conferência':record.ready?'Liberado para as famílias':'Aguardando os retornos da equipe')+'</span></div><p>Encaminhado em '+fmt(record.sentAt?.slice(0,10))+'</p><div class="cr-review-people">'+record.responses.map(p=>'<div><strong>'+esc(p.name)+'</strong><span class="cr-status '+(p.status==='ok'?'aprovado':p.status==='ajuste'?'devolvido':'enviado')+'">'+(p.status==='ok'?'✓ OK':p.status==='ajuste'?'Solicitou ajuste':'Aguardando OK')+'</span>'+(p.at?'<small>'+fmt(p.at.slice(0,10))+'</small>':'')+(p.note?'<p>'+esc(p.note)+'</p>':'')+'</div>').join('')+'</div>':'<p>Depois de aprovar todos os roteiros individuais, envie a versão consolidada aos professores vinculados à série.</p>')+
+   '<div class="cr-actions"><button type="button" id="crSendTeamReview" class="cr-btn primary" '+(!canSend||record&&!record.stale?'disabled':'')+'><span aria-hidden="true">➤</span> '+(record?.stale?'Reenviar versão atual à equipe':'Encaminhar roteiro à equipe')+'</button></div>'+
+   '<p class="cr-help">O PDF e o PNG finais só serão liberados quando todos confirmarem a mesma versão. Mudanças de conteúdo, cronograma ou equipe exigem nova conferência.</p></section>';
+ }
+ function reviewTeacher(s){
+  const records=s.teamReviews||[];if(!records.length)return '';
+  return '<section class="cr-card cr-team-review"><h3>Roteiros consolidados para conferir · '+s.year+'</h3><p>Confira o documento completo da sua série antes de confirmar.</p>'+records.map(r=>{
+   const own=r.responses[0],id=esc(r.plan.id),version=esc(r.version),locked=r.stale;
+   return '<article class="cr-review-item"><h4>'+esc(r.plan.grade)+' · '+esc(r.plan.assessment)+' · '+r.plan.stage+'ª etapa</h4><p>'+fmt(r.plan.start)+' a '+fmt(r.plan.end)+'</p>'+
+    '<span class="cr-status '+(locked?'devolvido':own?.status==='ok'?'aprovado':own?.status==='ajuste'?'devolvido':'enviado')+'">'+(locked?'Versão anterior · aguarde reenvio':own?.status==='ok'?'✓ OK registrado':own?.status==='ajuste'?'Ajuste solicitado':'Aguardando sua conferência')+'</span>'+
+    (own?.note?'<p>'+esc(own.note)+'</p>':'')+
+    '<details><summary>Conferir datas, disciplinas e conteúdos</summary>'+r.rows.map(row=>'<div class="cr-review-content"><strong>'+fmt(row.date)+' · '+esc(row.subject)+'</strong><pre class="cr-legacy">'+esc(row.roteiro?.sourceText||row.roteiro?.blocks?.map(b=>[b.book,b.unit,b.chapter,b.theme,b.pages].filter(Boolean).join(' · ')).join('\n')||'')+'</pre>'+(row.roteiro?.instructions?'<p>'+esc(row.roteiro.instructions)+'</p>':'')+'</div>').join('')+'</details>'+
+    '<div class="cr-actions"><button class="cr-btn secondary-action" data-team-pdf="'+id+'">Abrir PDF para conferência</button></div>'+
+    (!locked?'<label class="cr-review-check"><input type="checkbox" data-team-confirm="'+id+'"> Conferi a versão consolidada e as informações estão corretas.</label><div class="cr-actions"><button class="cr-btn primary" data-team-answer="ok" data-team-id="'+id+'" data-team-version="'+version+'">✓ Dar OK</button><button class="cr-btn secondary-action" data-team-answer="ajuste" data-team-id="'+id+'" data-team-version="'+version+'">Solicitar ajuste</button></div>':'')+'</article>';
+  }).join('')+'</section>';
+ }
  function composeView(s){
-  const list=planRows(s),pending=list.filter(x=>x.condition!=='aprovado');
+  const list=planRows(s),pending=list.filter(x=>x.condition!=='aprovado'),finalReady=!!selectedReview(s)?.ready&&!s.planDraft;
   const ref=s.year===2026?'<p class="cr-help">O roteiro de 2026 pode aparecer apenas como referência histórica, nunca como material aprovado sem conferência da Gestão.</p>':'';
-  return '<section class="cr-card"><div class="cr-preview-head"><div><h3>4. Prévia para famílias</h3><p>Roteiros agrupados automaticamente por data, série e disciplina.</p></div>'+
-   '<div class="cr-actions"><label class="cr-page-label">Página PNG <input id="crPngPage" type="number" min="1" max="100" value="'+(s.pngPage||1)+'"></label><button class="cr-btn" id="crExportPNG">Baixar PNG</button><button class="cr-btn primary" id="crExportPDF">Baixar PDF desta série</button></div></div>'+
-   '<p class="cr-help">'+list.length+' disciplina(s) programada(s) · '+pending.length+' pendência(s). Os arquivos com pendências terão a marca PRÉVIA PARA CONFERÊNCIA.</p>'+ref+
+  return '<section class="cr-card"><div class="cr-preview-head"><div><h3>Arquivo definitivo para as famílias</h3><p>Roteiros agrupados automaticamente por data, série e disciplina.</p></div>'+
+   '<div class="cr-actions"><label class="cr-page-label">Página PNG <input id="crPngPage" type="number" min="1" max="100" value="'+(s.pngPage||1)+'"></label><button class="cr-btn" id="crExportPNG" '+(!finalReady?'disabled':'')+'>Baixar PNG definitivo</button><button class="cr-btn primary" id="crExportPDF" '+(!finalReady?'disabled':'')+'>Baixar PDF definitivo</button></div></div>'+
+   '<p class="cr-help">'+list.length+' disciplina(s) programada(s) · '+pending.length+' pendência(s). '+(finalReady?'Versão confirmada por toda a equipe.':'Aguardando aprovação individual e conferência coletiva.')+'</p>'+ref+
    '<div class="cr-preview-list">'+(list.length?list.slice().sort(byDate).map(row=>
     '<article class="cr-preview-item"><div><time>'+fmt(row.date)+'</time><strong>'+esc(row.grade)+' · '+esc(row.subject)+'</strong><span>'+esc(row.assessment)+' · '+row.stage+'ª etapa</span></div>'+
      statusBadge(row.roteiro?.status||(row.template?'modelo-canva-pendente':row.legacy?.status)||'')+
@@ -282,10 +304,10 @@ function annualView(s){
  p.rows.map(r=>'<details><summary>'+esc(r.person.name)+' · '+r.items.length+' vínculo(s) · '+r.pending.length+' pendência(s)</summary>'+
  (r.items.length?r.items.map(a=>'<p><strong>'+esc(a.grade)+' · '+esc(a.subject)+'</strong></p>'+[1,2,3,4].map(stage=>'<p>'+stage+'ª etapa · '+['AP2','AD'].map(assessment=>esc(assessment)+' '+statusBadge(r.docs.find(d=>idFor(d)===idFor({...a,stage,assessment}))?.status)).join(' · ')+'</p>').join('')).join(''):'<p>Professor ainda não confirmou turmas e disciplinas neste ano.</p>')+'</details>').join('')+'</section>';
 }
-function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+progressView(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
+function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+progressView(s)+reviewManager(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
  function render(s){
   const previousDays=[...s.host.querySelectorAll('[data-day-panel]')];if(previousDays.length)s.openDays=previousDays.filter(el=>el.open).map(el=>Number(el.dataset.dayPanel));
-  s.host.innerHTML=header(s)+alert(s)+(s.role==='gestao'?managerForm(s):selfAssignmentForm(s)+teacherForm(s))+
+  s.host.innerHTML=header(s)+alert(s)+(s.role==='gestao'?managerForm(s):reviewTeacher(s)+selfAssignmentForm(s)+teacherForm(s))+
    '<footer class="cr-footer"><button type="button" id="crReload" class="cr-small">Atualizar dados</button>'+
    '<small>Acesso restrito · salvamento no servidor · fontes históricas somente para conferência.</small></footer>';
   bind(s);persist(s);if(s.role==='gestao')drawPreview(s);
@@ -314,6 +336,15 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
    try{await fetchData(s);restore(s);render(s)}catch(e){err(s,e)}
   });
   if(s.role==='equipe'){
+   s.host.querySelectorAll('[data-team-pdf]').forEach(btn=>btn.onclick=async()=>{try{const record=s.teamReviews.find(r=>r.plan.id===btn.dataset.teamPdf);if(!record)return;const brandLogo=await loadBrandLogo();const pages=makePages({...s,composite:record.rows,outputPlan:record.plan,brandLogo,preview:true});if(!window.CoraPDF?.fromCanvases)throw Error('Gerador PDF indisponível.');download(window.CoraPDF.fromCanvases(pages,{title:'Roteiro para conferência da equipe'}),'CONFERENCIA_'+safeFileName(record.plan.grade+'_'+record.plan.assessment+'_'+record.plan.stage)+'.pdf');}catch(e){err(s,e)}});
+   s.host.querySelectorAll('[data-team-answer]').forEach(btn=>btn.onclick=async()=>{
+    const {teamAnswer:status,teamId:planId,teamVersion:version}=btn.dataset;
+    const confirmed=[...s.host.querySelectorAll('[data-team-confirm]')].find(el=>el.dataset.teamConfirm===planId)?.checked===true;
+    if(status==='ok'&&!confirmed){s.message='Marque a confirmação de que conferiu o roteiro consolidado.';readPartForm(s);render(s);return}
+    const note=status==='ajuste'?prompt('Qual ajuste precisa ser feito no roteiro?'):'';
+    if(status==='ajuste'&&!note?.trim())return;
+    btn.disabled=true;try{readPartForm(s);await send(s,'respondTeamReview',{planId,version,status,note,confirmed});await fetchData(s);s.message=status==='ok'?'Seu OK foi registrado e enviado à Coordenação.':'Sua solicitação de ajuste foi encaminhada.';render(s)}catch(e){err(s,e)}finally{btn.disabled=false}
+   });
    s.host.querySelectorAll('[data-register-grade]').forEach(box=>box.onchange=()=>{s.gradeDraft=[...s.host.querySelectorAll('[data-register-grade]:checked')].map(x=>x.dataset.registerGrade);persist(s)});
    $('#crSaveGrades')?.addEventListener('click',async()=>{try{const grades=s.gradeDraft||s.savedGrades||unique(s.assignments.map(x=>x.grade));await send(s,'saveGrades',{grades});s.gradeDraft=null;s.selfPending=s.assignments.filter(a=>grades.includes(a.grade));s.selfSubject='';s.selfSelectedGrades=[];await fetchData(s);s.message='Turmas salvas. Agora cadastre as disciplinas.';render(s)}catch(e){err(s,e)}});
    s.host.querySelectorAll('[data-open-task]').forEach(btn=>btn.onclick=()=>{const [stage,assessment,grade,subject]=btn.dataset.openTask.split('|');const item=s.assignments.find(a=>keyText(a.grade)===grade&&keyText(a.subject)===subject);if(!item)return;if(s.editorParts&&!confirm('Descartar alterações não salvas?'))return;Object.assign(s,{stage:Number(stage),assessment,grade:item.grade,subject:item.subject,editorParts:null,editorSourceText:null,editorInstructions:null});render(s);s.host.querySelector('#crEditorForm')?.scrollIntoView?.({behavior:'smooth'})});
@@ -369,6 +400,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
     }catch(e){s.message=e.message;render(s)}
    });
   }else{
+   $('#crSendTeamReview')?.addEventListener('click',async()=>{if(!confirm('Encaminhar a versão consolidada para todos os professores vinculados à série?'))return;const btn=$('#crSendTeamReview');btn.disabled=true;try{await send(s,'sendTeamReview',{planId:s.planId});await fetchData(s);s.message='Roteiro encaminhado à equipe. Acompanhe os OKs individuais.';render(s)}catch(e){err(s,e)}finally{btn.disabled=false}});
    $('#crNewPlan')?.addEventListener('click',()=>{const d={grade:'6º ano',assessment:'AP2',stage:1,start:'',end:'',items:[]};calendarDates(s,d);loadOrder(s,d);s.planDraft=d;render(s)});
    $('#crPlanSelect')?.addEventListener('change',e=>{s.planId=e.target.value;s.planDraft=null;render(s)});
    $('#crEditPlan')?.addEventListener('click',()=>{const d={...activePlan(s)};const rows=s.schedule.filter(x=>x.planId===s.planId);const dates=workingDays(d.start,d.end);d.orderDays=Array.from({length:Math.max(4,dates.length)},(_,i)=>rows.filter(r=>r.date===dates[i]).sort((a,b)=>a.order-b.order).map(r=>r.subject));if(rows.some(r=>!dates.includes(r.date))){s.message='Há provas em fim de semana. Edição bloqueada para preservar as datas.';render(s);return;}s.planDraft=d;render(s)});
@@ -545,12 +577,11 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
  }
  function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),40000)}
  async function exportFile(s,kind){
-  const progress=progressData(s),selected=planRows(s);
-  if(!selected.length){s.message='Defina e salve ao menos uma avaliação no cronograma antes de exportar.';render(s);return}
-  if(selected.some(x=>x.condition!=='aprovado')||progress.pending.length||progress.unassigned.length){s.message='O download final será liberado após o envio e a aprovação de todas as disciplinas deste roteiro.';render(s);return;}
-  const plan=activePlan(s),base='Cora_Roteiro_'+safeFileName(plan.grade+'_'+plan.assessment+'_'+plan.stage+'_etapa_'+s.year);
+  const record=selectedReview(s);
+  if(!record?.ready||s.planDraft){s.message='Aguarde o OK de todos os professores na versão atual.';render(s);return}
   try{
-   const brandLogo=await loadBrandLogo(),list=makePages({...s,composite:selected,outputPlan:plan,brandLogo});
+   const final=await send(s,'finalTeamReview',{planId:s.planId,version:record.version}),plan=final.plan,base='Cora_Roteiro_'+safeFileName(plan.grade+'_'+plan.assessment+'_'+plan.stage+'_etapa_'+s.year);
+   const brandLogo=await loadBrandLogo(),list=makePages({...s,composite:final.rows,outputPlan:plan,brandLogo,preview:false});
    if(kind==='pdf'){
     if(!window.CoraPDF?.fromCanvases)throw Error('Gerador PDF indisponível. Atualize o aplicativo.');
     download(window.CoraPDF.fromCanvases(list,{title:'Roteiros de Avaliações Cora '+s.year}),base+'.pdf');
@@ -571,7 +602,7 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   const s={role,host,year,api:callApi,grade:'',subject:'',stage:1,assessment:'AP2',message:'',loaded:false,
    assignments:[],documents:[],schedule:[],composite:[],people:[],templates:[],teacherLinks:[],editorSourceText:null};inst.set(host,s);
   host.innerHTML='<div class="cr-loading">Carregando roteiros e vínculos pedagógicos...</div>';
-  try{await fetchData(s);restore(s);render(s);if(role==='gestao'){s.timer=setInterval(async()=>{if(!host.isConnected){clearInterval(s.timer);return;}if(s.planDraft||document.hidden||s.refreshing)return;s.refreshing=true;try{await fetchData(s);render(s)}catch{}finally{s.refreshing=false}},30000);}}catch(e){host.innerHTML='<div class="cr-error">Não foi possível acessar os roteiros: '+esc(e.message)+
+  try{await fetchData(s);restore(s);render(s);if(role==='gestao'){s.timer=setInterval(async()=>{if(!host.isConnected){clearInterval(s.timer);return;}if(s.planDraft||document.hidden||s.refreshing)return;s.refreshing=true;try{await fetchData(s);render(s)}catch{}finally{s.refreshing=false}},30000);}else{s.timer=setInterval(async()=>{if(!host.isConnected){clearInterval(s.timer);return;}if(document.hidden||s.refreshing)return;const panel=host.querySelector('.cr-team-review');if(panel?.contains(document.activeElement)||panel?.querySelector('details[open]'))return;s.refreshing=true;try{const answer=await api(s,undefined);const next=answer.teamReviews||[];if(JSON.stringify(next)!==JSON.stringify(s.teamReviews||[])){readPartForm(s);s.teamReviews=next;render(s)}}catch{}finally{s.refreshing=false}},30000);}}catch(e){host.innerHTML='<div class="cr-error">Não foi possível acessar os roteiros: '+esc(e.message)+
    '<p>Confirme seu login individual e atualize a página.</p></div>'}
  }
  window.CoraRoteiros={mount,makePages,compositionKey:idFor,progressData,annualProgress,planDays,dayChoices,chooseDaySubject,previewInput,loadBrandLogo};
