@@ -157,3 +157,20 @@ written.length=0;
 const previewPages=uiRules.makePages({year:2027,outputPlan:draftPreview.plan,composite:draftPreview.rows,preview:true});
 assert.ok(previewPages.length>0);assert.ok(written.some(x=>x.text.includes('CONTEÚDO A INSERIR')));assert.ok(written.some(x=>x.text.includes('PRÉVIA PARA CONFERÊNCIA')));assert.ok(written.some(x=>x.text.includes('01/03/2027')));assert.ok(written.some(x=>x.text.includes('02/03/2027')));
 console.log('PASSOU: exclusividade por dia, seleção múltipla e prévia PDF antes do envio.');
+
+// Layout compacto: título por extenso, tabela, pares de colunas e contatos do Canva.
+written.length=0;
+const layoutDays=[['INTERPRETAÇÃO','PRODUÇÃO TEXTUAL'],['HISTÓRIA','GRAMÁTICA'],['CIÊNCIAS','GEOGRAFIA'],['INGLÊS','FILOSOFIA'],['MATEMÁTICA']];
+const layoutInput=uiRules.previewInput({year:2027,documents:[],composite:[],planDraft:{grade:'6º ano',assessment:'AP2',stage:1,start:'2027-03-01',end:'2027-03-05',orderDays:layoutDays}});
+const layoutPages=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:layoutInput.rows,preview:true});
+assert.equal(layoutPages.length,1,'Nove disciplinas sem conteúdo devem caber em uma página');
+assert.ok(written.some(x=>x.text==='AVALIAÇÃO PARCIAL 2'));
+assert.equal(written.filter(x=>x.text.includes('6º ANO')).length,1);
+assert.ok(written.some(x=>x.text.includes('@COLEGIO_CORA_CORALINA')));
+assert.ok(written.some(x=>x.text==='INTERPRETAÇÃO'&&x.x<595));assert.ok(written.some(x=>x.text==='PRODUÇÃO TEXTUAL'&&x.x>595));
+written.length=0;
+const longText=Array.from({length:240},(_,i)=>'Linha de conteúdo '+i+' com orientações e páginas.').join('\n');
+const longRows=layoutInput.rows.map((row,i)=>i===0?{...row,roteiro:{sourceText:longText},condition:'aprovado'}:row);
+const longPages=uiRules.makePages({year:2027,outputPlan:layoutInput.plan,composite:longRows,preview:true});
+assert.ok(longPages.length>1);assert.ok(written.some(x=>x.text.includes('Linha de conteúdo 239')),'Não cortar conteúdo longo');
+console.log('PASSOU: PDF compacto, rodapé oficial, colunas e paginação sem truncamento.');

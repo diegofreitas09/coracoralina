@@ -399,91 +399,119 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
   }return lines;
  }
  function makePages(s){
-  const rows=s.composite.slice().sort((a,b)=>a.grade.localeCompare(b.grade,'pt-BR')||(s.preview&&a.day&&b.day?a.day-b.day||(a.order||0)-(b.order||0):byDate(a,b))),pages=[],W=1190,H=1684,margin=72,maxX=W-margin;
-  let canvas,ctx,y;
-  const addPage=()=>{
-   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');
-   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);
-   ctx.fillStyle='#0f3459';ctx.fillRect(0,0,W,172);
-   ctx.fillStyle='#f0c947';ctx.fillRect(0,172,W,9);
-   ctx.font='bold 22px Arial';ctx.fillStyle='#f9d979';ctx.fillText('COLÉGIO CORA CORALINA',margin,68);
-   ctx.font='bold 39px Arial';ctx.fillStyle='#fff';ctx.fillText('ROTEIROS DAS AVALIAÇÕES',margin,128);
-   ctx.font='20px Arial';ctx.fillStyle='#54718b';ctx.fillText('CALENDÁRIO '+s.year+'   ·   COORDENAÇÃO PEDAGÓGICA',margin,224);
-   ctx.fillStyle='#e4eaf0';ctx.fillRect(margin,253,W-2*margin,2);y=288;pages.push(canvas);
+  const W=1190,H=1684,M=52,R=W-M,U=W-M*2,G=20,C=(U-G)/2,BOTTOM=H-104,pages=[];
+  const blue='#153d59',navy='#10324c',gold='#d9b64e',ink='#233b4b',muted='#63798a';
+  const assessmentNames={AP2:'AVALIAÇÃO PARCIAL 2',AD:'AVALIAÇÃO DIAGNÓSTICA',AP1:'AVALIAÇÃO PARCIAL 1'};
+  const entries=(s.composite||[]).filter(x=>x.date||(s.preview&&x.day)).slice().sort((a,b)=>a.grade.localeCompare(b.grade,'pt-BR')||(s.preview&&a.day&&b.day?a.day-b.day||(a.order||0)-(b.order||0):byDate(a,b)));
+  const groupKey=r=>[r.grade,r.assessment,r.stage].join('|'),dayKey=r=>r.date||('day-'+r.day);
+  const dateLabel=r=>r.date?fmt(r.date):'A definir';
+  const sets=new Map();
+  for(const row of entries){const key=groupKey(row);if(!sets.has(key))sets.set(key,[]);sets.get(key).push(row)}
+  if(!sets.size)sets.set('empty',[]);
+  let ctx,y,meta,continuation=false;
+  const font=(size,bold=false)=>{ctx.font=(bold?'bold ':'')+size+'px Arial'};
+  const txt=(str,x,baseline,size=20,bold=false,color=ink)=>{font(size,bold);ctx.fillStyle=color;ctx.fillText(String(str??''),x,baseline)};
+  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
+  const lines=(str,width,size=20,bold=false)=>{font(size,bold);const result=[];for(const row of wrap(ctx,String(str??''),width)){if(ctx.measureText(row).width<=width){result.push(row);continue}let run='';for(const ch of row){if(run&&ctx.measureText(run+ch).width>width){result.push(run);run=ch}else run+=ch}if(run)result.push(run)}return result};
+  const page=()=>{
+   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');pages.push(canvas);
+   rect(0,0,W,H,'#ffffff');rect(0,0,W,12,blue);rect(0,12,W,5,gold);
+   txt('COLÉGIO CORA CORALINA',M,51,19,true,blue);
+   const title=assessmentNames[meta.assessment]||String(meta.assessment||'ROTEIRO DAS AVALIAÇÕES').toUpperCase();
+   txt(title,M,94,title.length>40?29:36,true,navy);
+   txt([meta.grade?.toUpperCase(),s.year,meta.stage?meta.stage+'ª ETAPA':''].filter(Boolean).join('  ·  '),M,127,23,true,blue);
+   if(meta.start||meta.end)txt('PERÍODO: '+fmt(meta.start)+' A '+fmt(meta.end),M,154,17,false,muted);
+   rect(M,166,U,3,gold);y=185;
+   if(continuation){txt('ROTEIRO DE ESTUDOS · CONTINUAÇÃO',M,y+14,16,true,muted);y+=28}
   };
-  const ensure=h=>{if(y+h>H-130)addPage()};
-  const line=(text,size=20,bold=false,color='#163e60',indented=0,justify=false)=>{
-   ctx.font=(bold?'bold ':'')+size+'px Arial';ctx.fillStyle=color;
-   for(const paragraph of String(text||'').split(/\r?\n/)){
-    const all=wrap(ctx,paragraph,W-2*margin-indented);
-    for(let index=0;index<all.length;index++){
-     const str=all[index];ensure(size*1.4+6);ctx.font=(bold?'bold ':'')+size+'px Arial';ctx.fillStyle=color;
-     const words=str.split(/\s+/).filter(Boolean);
-     if(justify&&index<all.length-1&&words.length>1){
-      const width=words.reduce((sum,word)=>sum+ctx.measureText(word).width,0),gap=(W-2*margin-indented-width)/(words.length-1);let x=margin+indented;
-      for(const word of words){ctx.fillText(word,x,y);x+=ctx.measureText(word).width+gap;}
-     }else ctx.fillText(str,margin+indented,y);
-     y+=size*1.38;
-    }
+  const next=()=>{continuation=true;page()};
+  const ensure=h=>{if(y+h>BOTTOM)next()};
+  const groupsFor=rows=>{const groups=new Map();for(const row of rows){const key=dayKey(row);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row)}return [...groups.values()]};
+  function summary(groups){
+   txt('DATA / DISCIPLINAS',M,y+19,20,true,blue);y+=28;
+   const dateW=205,headH=32;
+   rect(M,y,U,headH,blue);txt('DATA',M+12,y+23,17,true,'#fff');txt('DISCIPLINAS',M+dateW+12,y+23,17,true,'#fff');y+=headH;
+   for(let n=0;n<groups.length;n++){
+    const group=groups[n],first=group[0],subjects=lines(group.map(r=>r.subject).join('  ·  '),U-dateW-24,18,true),height=Math.max(45,subjects.length*23+14);
+    if(y+height>BOTTOM){next();rect(M,y,U,headH,blue);txt('DATA',M+12,y+23,17,true,'#fff');txt('DISCIPLINAS',M+dateW+12,y+23,17,true,'#fff');y+=headH}
+    rect(M,y,U,height,n%2?'#f5f8fa':'#eaf2f7');rect(M+dateW,y,1,height,'#c1d2dd');
+    txt(dateLabel(first),M+12,y+18,17,true,blue);
+    if(first.date)txt(weekday(first.date),M+12,y+35,14,false,muted);
+    subjects.forEach((line,k)=>txt(line,M+dateW+12,y+20+k*23,18,true,ink));
+    rect(M,y+height-1,U,1,'#c1d2dd');y+=height;
    }
-  };
-  addPage();
-  const entries=rows.filter(x=>x.date||(s.preview&&x.day));
-  const rowDay=row=>row.date||('day-'+row.day),dateLabel=row=>row.date?fmt(row.date):'Dia '+row.day+' · A definir';
-  if(!entries.length){line('Nenhuma avaliação programada neste ano.',28);}
-  let currentDate='',currentGrade='';
-  for(const row of entries){
-   if(row.grade!==currentGrade){
-    if(currentGrade)addPage();currentGrade=row.grade;currentDate='';
-    line('ROTEIRO DE AVALIAÇÃO · '+row.grade.toUpperCase(),28,true);y+=16;
-    if(s.outputPlan){line(s.outputPlan.assessment+' · '+s.outputPlan.stage+'ª ETAPA',21,true);line('PERÍODO: '+fmt(s.outputPlan.start)+' A '+fmt(s.outputPlan.end),19);y+=12;}
-    line('DATA / DISCIPLINAS',22,true);
-    const summary=new Map();for(const r of entries.filter(x=>x.grade===currentGrade)){
-     const key=rowDay(r),group=summary.get(key)||{row:r,subjects:[]};group.subjects.push(r.subject+' ('+r.assessment+' · '+r.stage+'ª etapa)');summary.set(key,group);
-    }
-    for(const {row:summaryRow,subjects} of summary.values()){
-     ctx.font='18px Arial';const wrapped=wrap(ctx,subjects.join(' / '),W-2*margin-205),height=Math.max(64,wrapped.length*26+24);
-     ensure(height+12);ctx.fillStyle='#edf3f8';ctx.fillRect(margin,y-20,W-2*margin,height);
-     ctx.fillStyle='#163e60';ctx.font='bold 18px Arial';ctx.fillText(dateLabel(summaryRow),margin+12,y+4);if(summaryRow.date){ctx.font='15px Arial';ctx.fillText(weekday(summaryRow.date),margin+12,y+24);}
-     ctx.font='18px Arial';wrapped.forEach((text,index)=>ctx.fillText(text,margin+190,y+4+index*26));y+=height+8;
-    }
-    y+=28;
-   }
-   if(rowDay(row)!==currentDate){
-    currentDate=rowDay(row);ensure(82);ctx.fillStyle='#dbeaf4';ctx.fillRect(margin,y-26,W-2*margin,56);
-    line('DATA: '+dateLabel(row)+(row.date?' · '+weekday(row.date).toUpperCase():''),25,true,'#144f7b',12);y+=15;
-   }
-   ensure(108);line(row.grade.toUpperCase()+' · '+row.subject,24,true);line(row.assessment+' · '+row.stage+'ª ETAPA',17,true,'#698098');y+=10;
-   if(row.roteiro?.sourceText){
-     line(row.roteiro.sourceText,19,false,'#163e60',0,true);
-   }else if(row.roteiro?.blocks?.length){
-    for(const b of row.roteiro.blocks){
-     line('LIVRO / MATERIAL: '+b.book,19,false);
-     line('UNIDADE: '+b.unit,19,false);
-     line('CAPÍTULO: '+b.chapter,19,false);
-     line('TEMAS: '+b.theme,19,false,'#163e60',0,true);
-     line('PÁGINAS: '+b.pages,19,false);
-     y+=12;
-    }
-   }else if(row.template){
-    line('MODELO DO CANVA · PENDENTE DE REVISÃO E APROVAÇÃO',18,true,'#a46b1f');
-    line(row.template.rawText,18,false,'#324b61');
-   }else if(row.legacy){
-    line('REFERÊNCIA HISTÓRICA 2026 · REVISÃO OBRIGATÓRIA',18,true,'#a46b1f');
-    line(row.legacy.legacyText,18,false,'#324b61');
-   }else if(s.preview){
-    ensure(190);line('CONTEÚDO A INSERIR · AGUARDANDO ROTEIRO',19,true,'#a34836');
-    for(const field of ['Livro / Unidade','Capítulo / Temas','Páginas / Orientações']){line(field+':',17,false,'#698098');ctx.fillStyle='#dbe4ec';ctx.fillRect(margin,y-7,W-2*margin,1);y+=22;}
-   }else line('ROTEIRO AINDA NÃO APROVADO / NÃO CADASTRADO',20,true,'#a34836');
-   if(row.roteiro?.instructions){line('ORIENTAÇÕES: '+row.roteiro.instructions,18);}
-   if(row.condition!=='aprovado'){ensure(34);line('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',17,true,'#aa6645')}
-   y+=18;ensure(30);ctx.fillStyle='#e2e8f0';ctx.fillRect(margin,y-16,W-2*margin,2);
+   y+=18;
   }
-  for(let i=0;i<pages.length;i++){
-   const c=pages[i],g=c.getContext('2d');g.font='17px Arial';g.fillStyle='#678199';
-   if(s.preview){g.fillStyle='#fff1dd';g.fillRect(margin,H-117,W-2*margin,34);g.font='bold 18px Arial';g.fillStyle='#925b27';g.fillText('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',margin+12,H-94);g.font='17px Arial';g.fillStyle='#678199';}
-   g.fillText('COLÉGIO CORA CORALINA · ROTEIROS INSTITUCIONAIS',margin,H-63);
-   g.fillText('PÁGINA '+(i+1)+' / '+pages.length,W-margin-135,H-63);
+  const bodyLines=(row,width)=>{
+   const data=[];const add=(value,size=19,bold=false,color=ink)=>{if(!value)return;for(const line of lines(value,width-22,size,bold))data.push({text:line,size,bold,color,h:size+5})};
+   const doc=row.roteiro;
+   if(doc?.sourceText)add(doc.sourceText);
+   else if(doc?.blocks?.length){for(const b of doc.blocks){for(const [label,value] of [['Livro',b.book],['Unidade',b.unit],['Capítulo',b.chapter],['Temas',b.theme],['Páginas',b.pages]])if(value)add(label+': '+value)}}
+   else if(row.template){add('MODELO CANVA · REVISAR',16,true,'#946227');add(row.template.rawText)}
+   else if(row.legacy){add('REFERÊNCIA 2026 · REVISAR',16,true,'#946227');add(row.legacy.legacyText)}
+   else{add('CONTEÚDO A INSERIR',17,true,muted);add('Livro / Unidade: __________________',17,false,muted);add('Capítulo / Temas: __________________',17,false,muted);add('Páginas: _________________________',17,false,muted)}
+   if(doc?.instructions)add('Orientações: '+doc.instructions);
+   if(row.condition!=='aprovado'&&doc)add('Aguardando aprovação',16,true,'#946227');
+   return data;
+  };
+  function dayHeading(group,continued=false){
+   const first=group[0],left=first.date?dateLabel(first)+' · '+weekday(first.date):'Data a definir';
+   const subjectLines=lines(group.map(r=>r.subject).join(' · '),U-340,16,true),h=Math.max(43,subjectLines.length*20+12);
+   rect(M,y,U,h,'#dceaf3');rect(M,y,5,h,blue);
+   txt(left+(continued?' (cont.)':''),M+12,y+24,17,true,blue);
+   subjectLines.forEach((line,k)=>txt(line,M+335,y+20+k*20,16,true,blue));y+=h+7;
+  }
+  function pair(group,rows,fullWidth=false){
+   const widths=rows.map(()=>fullWidth?U:C);
+   const cols=rows.map((row,k)=>({row,width:widths[k],x:M+k*(C+G),items:bodyLines(row,widths[k]),offset:0,started:false}));
+   let firstPart=true;
+   while(cols.some(c=>!c.started||c.offset<c.items.length)){
+    const active=cols.filter(c=>!c.started||c.offset<c.items.length);
+    const heads=active.map(c=>lines(c.row.subject+(c.started?' (cont.)':''),c.width-22,22,true));
+    const titleHeight=Math.max(...heads.map(a=>a.length*26))+12;
+    if(y+titleHeight+32>BOTTOM){next();dayHeading(group,true);continue}
+    const available=BOTTOM-y-titleHeight-10;
+    const segments=active.map((c,k)=>{let h=0,end=c.offset;while(end<c.items.length&&h+c.items[end].h<=available){h+=c.items[end].h;end++}return {c,head:heads[k],start:c.offset,end,h}});
+    if(segments.some(a=>a.end===a.start&&a.c.offset<a.c.items.length)){next();dayHeading(group,true);continue}
+    const blockHeight=titleHeight+Math.max(28,...segments.map(a=>a.h))+10;
+    for(const a of segments){
+     const {c,head,start,end}=a;rect(c.x,y,c.width,blockHeight,'#f8fafb');rect(c.x,y,c.width,3,gold);
+     head.forEach((str,k)=>txt(str,c.x+10,y+27+k*26,22,true,blue));
+     let yy=y+titleHeight+3;
+     for(const item of c.items.slice(start,end)){txt(item.text,c.x+10,yy+item.size,item.size,item.bold,item.color);yy+=item.h}
+     c.started=true;c.offset=end;
+    }
+    y+=blockHeight+9;
+    if(cols.some(c=>c.offset<c.items.length)){next();dayHeading(group,true)}
+    firstPart=false;
+   }
+  }
+  for(const rows of sets.values()){
+   const plan=s.outputPlan||{},first=rows[0]||{};
+   meta={grade:plan.grade||first.grade,assessment:plan.assessment||first.assessment,stage:plan.stage||first.stage,start:plan.start||rows.find(r=>r.date)?.date,end:plan.end||[...rows].reverse().find(r=>r.date)?.date};
+   continuation=false;page();
+   if(!rows.length){txt('Nenhuma avaliação programada.',M,y+28,24,true,blue);continue}
+   const groups=groupsFor(rows);summary(groups);
+   for(const group of groups){
+    const firstPair=group.slice(0,2);
+    const headH=Math.max(43,lines(group.map(r=>r.subject).join(' · '),U-340,16,true).length*20+12);
+    const minimum=headH+7+Math.max(...firstPair.map(r=>lines(r.subject,(firstPair.length===1?U:C)-22,22,true).length*26))+55;
+    ensure(minimum);dayHeading(group);
+    for(let k=0;k<group.length;k+=2){const pairRows=group.slice(k,k+2);
+     const need=Math.max(...pairRows.map(r=>lines(r.subject,(pairRows.length===1?U:C)-22,22,true).length*26))+55;
+     if(y+need>BOTTOM){next();dayHeading(group,true)}
+     pair(group,pairRows,pairRows.length===1);
+    }
+    y+=5;
+   }
+  }
+  for(let n=0;n<pages.length;n++){
+   ctx=pages[n].getContext('2d');
+   if(s.preview){rect(M,H-97,U,26,'#fff2dd');txt('PRÉVIA PARA CONFERÊNCIA · NÃO DISTRIBUIR',M+8,H-78,15,true,'#925b27')}
+   rect(M,H-62,U,2,gold);
+   txt('COLÉGIO CORA CORALINA',M,H-42,15,true,blue);
+   txt('(85) 99866-0085  ·  @COLEGIO_CORA_CORALINA',M,H-20,15,false,muted);
+   txt('PÁGINA '+(n+1)+' / '+pages.length,R-140,H-20,15,false,muted);
   }
   return pages;
  }
