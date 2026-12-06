@@ -240,7 +240,7 @@ for(const [assessment,expected] of [['AP2','AVALIAÇÃO PARCIAL 2 — AP2'],['AD
  assert.equal(headerPages.length,1);
  const header=written.filter(x=>x.y>=20&&x.y<=145);
  for(const label of ['COLÉGIO CORA CORALINA',expected,'6º ANO  ·  2027  ·  1ª ETAPA','PERÍODO: 01/03/2027 A 05/03/2027']){const item=header.find(x=>x.text===label);assert.ok(item,'Cabeçalho: '+label);assert.equal(item.x+item.text.length*5,595,'Eixo central da página');}
- const title=header.find(x=>x.text===expected);assert.ok(parseInt(title.font.match(/\\d+/)[0])>=40,'Título maior e destacado');
+ const title=header.find(x=>x.text===expected);assert.ok(parseInt(title.font.replace('bold ',''),10)>=40,'Título maior e destacado');
  assert.ok(title.x>=drawn[0].x+drawn[0].w+10,'Título sem sobreposição ao brasão');
 }
 console.log('PASSOU: cabeçalho simétrico, títulos centralizados, brasão e paginação preservados.');
