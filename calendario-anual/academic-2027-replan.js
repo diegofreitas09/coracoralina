@@ -9,10 +9,10 @@
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fmt=x=>x?String(x).slice(8,10)+'/'+String(x).slice(5,7):'—';
  const STAGES=[
-  {number:1,start:'2027-01-18',end:'2027-04-02'},
-  {number:2,start:'2027-04-05',end:'2027-06-23'},
+  {number:1,start:'2027-01-12',end:'2027-04-02'},
+  {number:2,start:'2027-04-05',end:'2027-06-22'},
   {number:3,start:'2027-07-26',end:'2027-10-01'},
-  {number:4,start:'2027-10-04',end:'2027-11-30'}
+  {number:4,start:'2027-10-04',end:'2027-12-06'}
  ];
  const WINDOWS=[
   [{kind:'AP2',title:'Avaliações parciais — AP2',start:'2027-03-01',end:'2027-03-05'},
@@ -24,12 +24,12 @@
    {kind:'AD',title:'Avaliações diagnósticas — AD',start:'2027-09-20',end:'2027-09-24'}],
   [{kind:'AP2',title:'Avaliações parciais — AP2',start:'2027-10-25',end:'2027-10-29'},
    {kind:'AR',title:'Avaliações de recomposição — 2º semestre (AR)',start:'2027-11-08',end:'2027-11-12'},
-   {kind:'AD',title:'Avaliações diagnósticas — AD',start:'2027-11-22',end:'2027-11-26'}]
+   {kind:'AD',title:'Avaliações diagnósticas — AD',start:'2027-11-29',end:'2027-12-03'}]
  ];
- // Conjunto da ExpoCora: mesmo formato pedagógico de 2026, deslocado para 11 a 16/09/2027.
+ // Conjunto da ExpoCora: mesmo formato pedagógico de 2026, deslocado para 10 a 16/09/2027.
  const FAIR=[
-  {date:'2027-09-11',title:'ExpoCora 2027 — abertura e apresentações artísticas',type:'Evento',
-   notes:'Sábado de abertura da Feira Cultural com apresentações artísticas. Horários e equipes sujeitos à definição da Gestão. A convocação docente exige avaliação da CCT e das jornadas.'},
+  {date:'2027-09-10',title:'ExpoCora 2027 — abertura e apresentações artísticas',type:'Evento',
+   notes:'Sexta-feira de abertura da Feira Cultural com apresentações artísticas. Horários e equipes sujeitos à definição da Gestão. A convocação docente exige avaliação da CCT e das jornadas.'},
   {date:'2027-09-13',title:'ExpoCora 2027 — organização das salas',type:'Pedagógico',
    notes:'Segunda-feira dedicada à organização dos espaços, trabalhos e ambientes para as apresentações da Feira Cultural.'},
   {date:'2027-09-14',title:'ExpoCora 2027 — exposição para as famílias (1º dia)',type:'Evento',
@@ -49,7 +49,7 @@
    if(/\bar\b|recomposic|recuperac/.test(t))return 'AR';
    return null;};
  const isWeekend=x=>[0,6].includes(new Date(String(x)+'T12:00:00Z').getUTCDay());
- const HOLIDAYS=new Set(['2027-03-19','2027-03-25','2027-03-26','2027-04-21','2027-09-07','2027-10-12','2027-11-02','2027-11-15']);
+ const HOLIDAYS=new Set(['2027-02-08','2027-02-09','2027-02-10','2027-08-11','2027-10-11','2027-05-27','2027-03-19','2027-03-25','2027-03-26','2027-04-21','2027-09-07','2027-10-12','2027-11-02','2027-11-15']);
  function allDates(start,end){const a=[],d=new Date(start+'T12:00:00Z'),last=new Date(end+'T12:00:00Z');
    for(let i=0;d<=last&&i<100;i++,d.setUTCDate(d.getUTCDate()+1))a.push(d.toISOString().slice(0,10));
    return a;}
@@ -64,8 +64,8 @@
        for(const d of allDates(entry.start,entry.end)){
          if(isWeekend(d))issues.push(entry.kind+' da '+stage.number+'ª etapa inclui fim de semana: '+d);
          if(HOLIDAYS.has(d))issues.push(entry.kind+' da '+stage.number+'ª etapa inclui feriado: '+d);
-         if(d>='2027-06-24'&&d<='2027-07-25')issues.push(entry.kind+' da '+stage.number+'ª etapa no recesso da Copa: '+d);
-         if(d>='2027-09-11'&&d<='2027-09-16')issues.push(entry.kind+' da '+stage.number+'ª etapa conflita com a ExpoCora: '+d);
+         if(d>='2027-06-23'&&d<='2027-07-25')issues.push(entry.kind+' da '+stage.number+'ª etapa no recesso da Copa: '+d);
+         if(d>='2027-09-10'&&d<='2027-09-16')issues.push(entry.kind+' da '+stage.number+'ª etapa conflita com a ExpoCora: '+d);
        }
      }
    }
@@ -98,7 +98,7 @@
    const title=normalized(e?.title);
    return e?.originYear===2026||String(e?.id||'').startsWith('carry-2027-2026-')
      ? /expocora|exposicao cultural|interclasse fundamental|reorganizacao interna|organizacao interna/.test(title) &&
-       String(e?.date||'')>='2027-09-11'&&String(e?.date||'')<='2027-09-17' : false;
+       String(e?.date||'')>='2027-09-10'&&String(e?.date||'')<='2027-09-17' : false;
  }
  function obsoleteImportedEvaluations(before){
    if(!Array.isArray(before))return [];
@@ -108,7 +108,7 @@
      const title=normalized(e.title);
      if(!imported||/entrega|prazo/.test(title)||e.assessmentDelivery)return false;
      if(String(e.type||'')!=='Avaliação'&&!/avaliac|prova|simulado|sondagem|recomposic/.test(title))return false;
-     return e.date>='2027-06-24'&&e.date<='2027-07-25';
+     return e.date>='2027-06-23'&&e.date<='2027-07-25';
    });
  }
  function proposedFair(before){
@@ -170,7 +170,7 @@
    for(let i=0;i<data.items.length;i++){
      const stage=STAGES[i];
      const extras=data.items[i].items.filter(x=>!WINDOWS[i].some(w=>w.start===x.start&&w.end===x.end));
-     for(const item of extras)if(item.start<stage.start||item.end>stage.end||item.start<='2027-07-25'&&item.end>='2027-06-24')
+     for(const item of extras)if(item.start<stage.start||item.end>stage.end||item.start<='2027-07-25'&&item.end>='2027-06-23')
        warnings.push('Avaliação adicional fora da '+(i+1)+'ª etapa ou durante a Copa: '+item.title+'. Ajustar antes de validar.');
    }
    const oldDues=original.items.map(r=>r.due),newDues=data.items.map(r=>r.due);
@@ -220,8 +220,8 @@
    if(!Array.isArray(old)){status('Armazenamento do calendário inválido. Restaure o backup antes de alterar.');return;}
    const proposed=proposedFair(old);
    if(!proposed.created&&!proposed.removed){status('A ExpoCora já está cadastrada neste navegador. Confira os eventos em revisão.');return;}
-   if(!confirm('ORGANIZAR A EXPOCORA 2027 DE 11 A 16/09?\n\n'+
-    '• Sábado, dia 11: abertura artística;\n• Segunda, dia 13: organização de salas;\n'+
+   if(!confirm('ORGANIZAR A EXPOCORA 2027 DE 10 A 16/09?\n\n'+
+    '• Sexta-feira, dia 10: abertura artística;\n• Segunda, dia 13: organização de salas;\n'+
     '• Terça e quarta, dias 14 e 15: exposições às famílias;\n'+
     '• Quinta, dia 16: jogos do Fundamental pela manhã, sem aulas regulares nesse turno; resultado e encerramento.\n\n'+
     'Substituir '+proposed.removed+' evento(s) antigos importados de 2026, mantendo os demais registros? Os novos eventos ficarão EM REVISÃO.'))return;
@@ -238,12 +238,12 @@
    const anchor=document.getElementById('coraAssessmentPanel');if(!anchor||document.getElementById('cora2027Replan'))return;
    host=anchor.parentElement;
    const node=document.createElement('section');node.id='cora2027Replan';node.className='cora-2027-replan assess-panel';
-   node.innerHTML='<div class="cora-2027-replan-heading"><div><small>2027 • MODELO SINEPE-CE / REFERÊNCIA EXPOCORA 2026</small>'+
+   node.innerHTML='<div class="cora-2027-replan-heading"><div><small>2027 • OPÇÃO B SINEPE-CE / ESCALA 5×2</small>'+
     '<h2>Reorganização das avaliações e Feira Cultural</h2><p>Proposta para as quatro etapas, com encerramento das avaliações antes das férias da Copa. As datas de entrega permanecem intocadas.</p></div></div>'+
     '<div class="cora-2027-table-wrap"><table><thead><tr><th>Etapa</th><th>Limites</th><th>Janelas de avaliação propostas</th><th>Entrega atual (preservada)</th></tr></thead><tbody id="cora2027ReplanRows"></tbody></table></div>'+
     '<div class="cora-2027-message" id="cora2027ReplanNote"></div><p class="cora-2027-message" id="cora2027ReplanExtra"></p>'+
     '<div class="cora-2027-actions"><button type="button" id="cora2027ReplanApply">Aplicar janelas de avaliações 2027</button></div>'+
-    '<h3>ExpoCora 2027 · 11 a 16 de setembro</h3>'+
+    '<h3>ExpoCora 2027 · 10 a 16 de setembro</h3>'+
     '<ol class="cora-2027-fair">'+FAIR.map(e=>'<li><b>'+fmt(e.date)+'</b> '+esc(e.title)+'</li>').join('')+'</ol>'+
     '<div class="cora-2027-actions"><button type="button" id="cora2027FairApply">Organizar Feira Cultural 2027</button></div>'+
     '<p class="cora-2027-message">As datas geradas ficam em revisão e só chegam à Equipe após a publicação administrativa. Sábados e jogos exigem conferência das escalas, da jornada e do registro dos dias letivos.</p>'+
