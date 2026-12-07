@@ -102,12 +102,12 @@
    $("#cpLegalHeadline").textContent="Ano "+y+" · "+(headline.join(" · ")||"sem pendências automáticas identificadas");
    const alerts=[];
    if(y>=2027&&!v.cctCurrent)alerts.push(["warn","Convenção coletiva de "+y+" não validada","O instrumento CE000749/2026 termina em 28/02/2027. Confira a CCT nova e suas cláusulas, especialmente sobre férias, recesso e trabalho aos sábados."]);
-   if(y>=2027)alerts.push(["note","Escala 5×2 e transição","A EC 141/2026 estabelece dois repousos remunerados por semana. O limite geral é de 42 horas após 15/12/2026, reduzindo-se para 40 horas em dezembro de 2027; exceções dependem das regras aplicáveis."]);
+   if(y>=2027)alerts.push(["note","Escala 5×2 e transição","A EC 141/2026 estabelece dois repousos remunerados de 24h por semana; limite de 42h de 16/12/2026 a 15/12/2027 e 40h a partir de 16/12/2027. Sem redução salarial. Conferir CCT e ADIs 8041/8042; 8h24 diárias apenas nas condições da decisão transitória ou negociação aplicável. Não substituir repouso por pagamento ou recesso."]);
    if(v.unreviewed.length)alerts.push(["warn","Análise de sábados pendente",v.unreviewed.length+" evento(s) de sábado exigem conferência da jornada e da convocação."]);
    if(!v.hol.city)alerts.push(["warn","Falta selecionar o município","Selecione o município no Gestor de Feriados. Sem ele, a conferência dos feriados locais está incompleta."]);
    if(v.hol.pending)alerts.push(["warn","Decisões sobre feriados",v.hol.pending+" data(s) oficiais ainda não têm decisão administrativa registrada. A decisão precisa respeitar a legislação aplicável."]);
    if(v.segmentIssues.length)alerts.push(["warn","Meta anual insuficiente nos dados informados","Verifique os valores cadastrados para: "+v.segmentIssues.map(x=>x.name).join(", ")+"."]);
-   if(y===2027)alerts.push(["note","Calendário 2027 · Copa Feminina","O torneio acontecerá de 24/06 a 25/07/2027. Acompanhe as orientações do sistema de ensino; não há suspensão automática de aulas para todo o período."]);
+   if(y===2027)alerts.push(["note","Calendário 2027 · Copa Feminina","Lei 15.565/2026 alterou o art. 67 da Lei 15.421/2026 e facultou aos sistemas de ensino a adequação à Copa. Proposta Cora B: férias escolares 23/06–25/07 e docentes 23/06–22/07. Conferir regras estaduais."]);
    $("#cpLegalAlerts").innerHTML=alerts.map(a=>'<article class="cp-legal-alert '+a[0]+'"><strong>'+ESC(a[1])+'</strong><p>'+ESC(a[2])+'</p></article>').join("");
    $("#cpLegalMetrics").innerHTML=[
     ["Dias úteis candidatos",v.count===null?"Não apurados":String(v.count),"Somente datas de seg. a sex. entre etapas confirmadas; não são dias letivos validados"],
