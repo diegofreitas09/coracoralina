@@ -80,7 +80,7 @@
   if(!anchor)return;
   anchor.insertAdjacentHTML("afterend",
    '<section id="cpSinepe27" class="cp-sinepe27" aria-label="Modelo escolar 2027 SINEPE CE" hidden>'+
-   '<details><summary><span class="cp-sinepe-symbol">2027</span><span><strong>Modelo SINEPE-CE · Copa Feminina</strong><small>200 dias · 2 sábados letivos · Opção B em revisão</small></span><span>Consultar ▾</span></summary>'+
+   '<details><summary><span class="cp-sinepe-symbol">2027</span><span><strong>Modelo SINEPE-CE · Opção B / escala 5×2</strong><small>200 dias · 2 sábados letivos · Opção B em revisão</small></span><span>Consultar ▾</span></summary>'+
    '<div class="cp-sinepe-body"><p class="cp-sinepe-intro">Circular SINEPE-CE 029/2026 de 01/12/2026, Opção B. Atualizada pela Lei 15.565/2026: a adequação à Copa é facultada aos sistemas de ensino. Não substitui decisões da escola ou atos do sistema de ensino.</p>'+
    '<div class="cp-sinepe-kpis"><div><strong>108</strong><small>1º semestre</small></div><div><strong>92</strong><small>2º semestre</small></div><div><strong>2</strong><small>Sábados no modelo</small></div><div><strong>23/06–25/07</strong><small>Copa / período proposto de férias</small></div></div>'+
    '<h3>Comparação das etapas propostas com a Gestão</h3><div class="cp-sinepe-table-wrap"><table><thead><tr><th>Etapa</th><th>Período</th><th>Dias</th><th>Sábados</th><th>Na Gestão</th></tr></thead><tbody id="cpSinepeRows"></tbody></table></div>'+
@@ -155,7 +155,7 @@
   $("#cpSinepeRecess").addEventListener("click",()=>{
    if(!confirm("Inserir os marcos anuais da Opção B como eventos EM REVISÃO de 2027, sem publicação para os professores?"))return;
    try{
-    const count=addDrafts(MILESTONES.map((e,i)=>({...e,id:"cora-sinepe-2027-copa-"+i})));
+    const count=addDrafts(MILESTONES.map((e,i)=>({...e,id:"cora-sinepe-2027-b-marco-"+e.date+"-"+i})));
     $("#cpSinepeStatus").textContent=count+" marco(s) adicionado(s). Confira as datas antes de publicar; eventos existentes não foram sobrescritos.";
    }catch(error){$("#cpSinepeStatus").textContent=error.message}
   });
