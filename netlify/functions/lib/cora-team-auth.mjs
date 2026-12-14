@@ -192,6 +192,14 @@ export async function manageEmployee(input,baseUrl){
   const origin=new URL(baseUrl).origin;
   return {ok:true,member:publicMember(updated),inviteUrl:origin+'/calendario-anual/#ativar='+encodeURIComponent(code)+'&email='+encodeURIComponent(email),expiresAt:expiry};
  }
+ if(operation==='updateName'){
+  const name=typeof input.name==='string'?input.name.trim().replace(/\s+/g,' '):'';
+  if(name.length<5||name.length>100||/[\u0000-\u001f\u007f]/.test(name))return error('Informe o nome completo (5 a 100 caracteres).');
+  if(name===existing.name)return {ok:true,member:publicMember(existing)};
+  const updated={...existing,name,updatedAt:now};
+  await db().setJSON(id,updated);
+  return {ok:true,member:publicMember(updated)};
+ }
  if(operation==='updateSegments'){
   if(!selected)return error('Marque um ou mais segmentos válidos.');
   const updated={...existing,segments:selected,segment:segmentsLabel(selected),updatedAt:now};
