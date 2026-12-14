@@ -39,11 +39,46 @@ async function migrateSimulados(store,current){
  return next;
 }
 
+
+// Alteração homologada da quarta etapa; migração única, sem substituir os demais dados editáveis.
+const fourthKey='quarta-etapa-2027-03dez-v1-applied';
+const fourthPatch={"REV-AD-4":{"inicio":"2027-11-22","fim":"2027-11-26","status":"definido_coordenacao","observacao":"Semana anterior às ADs; conciliar com sondagens de 22 e 23/11.","dias_explicitos":null},"SAE-4":{"inicio":"2027-11-25","fim":"2027-11-26","status":"sugerido","observacao":"On-line em casa na semana de revisão; organizar prazo para não sobrecarregar a 3ª série em 26/11.","dias_explicitos":null},"SIM-4-ENEM-1":{"inicio":"2027-11-26","fim":"2027-11-26","status":"definido_coordenacao","observacao":"Sexta anterior às ADs; presencial no contraturno da tarde.","dias_explicitos":null},"AD-4":{"inicio":"2027-11-29","fim":"2027-12-03","status":"definido_coordenacao","observacao":"Avaliações bimestrais/diagnósticas da 4ª etapa — período definido pela Coordenação.","dias_explicitos":["2027-11-29","2027-11-30","2027-12-01","2027-12-02","2027-12-03"]},"SIM-4-ENEM-2":{"inicio":"2027-12-03","fim":"2027-12-03","status":"definido_coordenacao","observacao":"Sexta da semana das ADs; última aplicação, no contraturno da tarde.","dias_explicitos":null},"SAUDADE-2027":{"inicio":null,"fim":null,"status":"pendente","observacao":"Reagendar após o encerramento das ADs e do ENEM em 03/12; sugestão: 06/12, sujeita à aprovação da Coordenação.","dias_explicitos":null}};
+function adjustFourth(plan){
+ const etapas=plan.etapas.map(s=>Number(s.etapa)===4?{...s,inicio:'2027-10-04',fim:'2027-12-03',fim_avaliacoes:'2027-12-03',status_fim:'definido_coordenacao'}:s);
+ const eventos=plan.eventos.map(e=>Object.hasOwn(fourthPatch,e.id)?{...e,...fourthPatch[e.id]}:e);
+ if(eventos.filter(e=>Object.hasOwn(fourthPatch,e.id)).length!==Object.keys(fourthPatch).length)throw Error('Registros da quarta etapa incompletos.');
+ return {...plan,etapas,eventos};
+}
+async function migrateFourth(store,current){
+ if(!current?.data?.planning2027)return current?.data;
+ if(await store.get(fourthKey,read))return current.data;
+ const old=current.data,plan=adjustFourth(old.planning2027);
+ const changed=plan.eventos.filter(e=>Object.hasOwn(fourthPatch,e.id));
+ const fourth=plan.etapas.find(s=>Number(s.etapa)===4);
+ const projected=projectPlan({...plan,etapas:[fourth],eventos:changed});
+ const managed=new Set([...changed.map(e=>e.id),'ET-4-I','ET-4-F']);
+ const events=(old.events||[]).filter(e=>{
+  const m=String(e.id||'').match(/^cora-plan27-(.+)-\d{4}-\d\d-\d\d$/);
+  return !m||!managed.has(m[1]);
+ });
+ const next={...old,planning2027:plan,events:[...events,...projected].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)),stages:stagesForPlan(plan),updatedAt:new Date().toISOString()};
+ await store.setJSON('backup-quarta-etapa-2027-before-03dez-v1',old,{onlyIfNew:true});
+ const written=await store.setJSON('published-2027',next,{onlyIfMatch:current.etag});
+ if(!written.modified)return await store.get('published-2027',read);
+ await store.setJSON(fourthKey,{at:next.updatedAt,adStart:'2027-11-29',adEnd:'2027-12-03'},{onlyIfNew:true});
+ console.info('CORA_QUARTA_ETAPA_2027_ATUALIZADA',next.updatedAt);
+ return next;
+}
+
 export async function initialize2027(store){
  const current=await store.getWithMetadata('published-2027',read);
- if(current?.data?.planning2027)return migrateSimulados(store,current);
+ if(current?.data?.planning2027){
+  await migrateSimulados(store,current);
+  const latest=await store.getWithMetadata('published-2027',read);
+  return migrateFourth(store,latest);
+ }
  const previous=current?.data||{};
- const plan=normalizePlan(rescheduleSimulados(seed));
+ const plan=normalizePlan(adjustFourth(rescheduleSimulados(seed)));
  // O backup retém integralmente o cronograma anterior; somente as famílias de registros substituídas são removidas.
  if(current)await store.setJSON('backup-planejamento-2027-before-v21',previous,{onlyIfNew:true});
  const legacy=await store.get('published-2026',read);
@@ -56,6 +91,8 @@ export async function initialize2027(store){
  if(!written.modified)return await store.get('published-2027',read);
  const confirmed=await store.get('published-2027',read);
  if(!confirmed?.planning2027)throw Error('A publicação 2027 não foi confirmada');
+ await store.setJSON(scheduleKey,{at:confirmed.updatedAt,applications:16},{onlyIfNew:true});
+ await store.setJSON(fourthKey,{at:confirmed.updatedAt,adStart:'2027-11-29',adEnd:'2027-12-03'},{onlyIfNew:true});
  for(let i=0;i<3;i++){
   const entry=await store.getWithMetadata('published-years',read);
   const years=Array.from(new Set([2026,2027,...(Array.isArray(entry?.data)?entry.data:[])])).sort((a,b)=>a-b);
