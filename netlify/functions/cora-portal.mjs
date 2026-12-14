@@ -1,5 +1,6 @@
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
+import {initialize2027} from './lib/cora-planning-2027-migration.mjs';
 import {roteiroAction} from './lib/cora-roteiros.mjs';
 // Access-controlled publication API for the Cora Coralina calendar.
 // Passwords and session keys are set in Netlify project environment variables, never in Git.
@@ -354,6 +355,10 @@ export default async function handler(request,context){
  if(action==='state'&&request.method==='GET'){
   const year=schoolYear(url.searchParams.get('year')||YEAR);
   if(!year)return answer({error:'Ano letivo inválido'},400);
+  // Migração de implantação autorizada, sem aceitar alterações de clientes sem permissão.
+  if(year===2027&&context?.deploy?.context==='production'){
+   try{await initialize2027(store)}catch(error){console.error('CORA_PLANEJAMENTO_2027_MIGRACAO_FALHA',error.message)}
+  }
   const yearsStored=await store.get('published-years',{type:'json',consistency:'strong'});
   const availableYears=Array.from(new Set([2026,...(Array.isArray(yearsStored)?yearsStored:[]).filter(schoolYear)])).sort((a,b)=>a-b);
   let state=await store.get(publishedKey(year),{type:'json',consistency:'strong'});
