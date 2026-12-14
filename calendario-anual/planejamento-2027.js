@@ -1,7 +1,7 @@
 /* Cora Connect · planejamento 2027. Editor da Gestão e portfólio gerado da versão atual. */
 (()=>{
 'use strict';
-const cats={evento:'Evento',feriado:'Feriado',ferias:'Férias/recesso',formacao:'Formação',revisao:'Revisão',AP2:'AP2',AD:'AD',US:'US (UECE)',ENEM:'ENEM',SAE_DIGITAL:'SAE Digital',recomposicao:'AR / Recomposição',entrega:'Entrega'};
+const cats={evento:'Evento',feriado:'Feriado',ferias:'Férias/recesso',formacao:'Formação',revisao:'Revisão',AP2:'AP2',AD:'AD',US:'UECE',ENEM:'ENEM',SAE_DIGITAL:'SAE Digital',recomposicao:'AR / Recomposição',entrega:'Entrega'};
 const statuses={registrado:'Registrado',definido_coordenacao:'Definido pela coordenação',aprovado:'Aprovado',proposta_acordada:'Proposta acordada',sugerido:'Sugerido',inferido:'Inferido',intervalo_inferido:'Intervalo inferido',fim_pendente:'Fim pendente',fim_a_validar:'Fim a validar',a_validar:'A validar',pendente:'Pendente'};
 const months=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,9 +11,10 @@ const ordered=a=>[...a].sort((x,y)=>(x.inicio||'9999').localeCompare(y.inicio||'
 const isApproved=s=>['registrado','definido_coordenacao','aprovado'].includes(s);
 const opts=(o,v)=>Object.entries(o).map(([k,n])=>'<option value="'+esc(k)+'" '+(k===String(v??'')?'selected':'')+'>'+esc(n)+'</option>').join('');
 const clone=p=>JSON.parse(JSON.stringify(p));
+const fixNames=p=>{if(!p)return p;const q=clone(p);for(const e of q.eventos||[]){if(e.categoria==='US')e.titulo=String(e.titulo||'Simulado US').replace(/Simulado\s+US(?:\s*\(modelo UECE\))?/gi,'Simulado – Modelo UECE');if(e.observacao)e.observacao=e.observacao.replace(/\bUS\b/g,'UECE');}return q;};
 const notice='As datas poderão ser ajustadas conforme orientação da Coordenação Pedagógica.';
 const emailNote='Fundamental (anos iniciais e finais): coordenacaofundamentalcora@gmail.com · Ensino Médio: coordenacaomediocora@gmail.com';
-const descriptions='AP2: Avaliações Parciais 2. AD: Avaliações Diagnósticas. AR: Avaliação de Recomposição. US (modelo UECE) e ENEM: 3ª série, presenciais à tarde, duas aplicações. SAE Digital: on-line em casa durante a revisão das ADs, sem impacto na carga horária presencial.';
+const descriptions='AP2: Avaliações Parciais 2. AD: Avaliações Diagnósticas. AR: Avaliação de Recomposição. Simulado – Modelo UECE e ENEM: 3ª série, presenciais à tarde, duas aplicações. SAE Digital: on-line em casa durante a revisão das ADs, sem impacto na carga horária presencial.';
 const printStyle='@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#051830;font:13px Arial,sans-serif;background:#fff}h1,h2,h3{margin:0 0 12px}h1{font-size:42px}h2{font-size:25px}p{line-height:1.45}header{background:#051830;color:#fff;border-bottom:5px solid #FFC600;padding:18px 24px;display:flex;align-items:center;gap:18px;margin-bottom:18px}header img{width:58px;height:70px;object-fit:contain}header small{color:#FFC600}footer{margin-top:18px;border-top:2px solid #FFC600;padding-top:8px;font-size:11px;color:#334155}.page{break-after:page;min-height:175mm;padding:0;position:relative}.page:last-child{break-after:auto}.cover{background:#051830;color:#fff;padding:42px;display:flex;flex-direction:column;justify-content:center;min-height:180mm;border-bottom:12px solid #FFC600}.cover img{width:115px;height:145px;object-fit:contain;margin-bottom:20px}.year{font-size:75px;color:#FFC600;font-weight:800}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;margin-bottom:14px}th{background:#103B92;color:#fff;text-align:left}th,td{padding:7px 8px;border:1px solid #d6dce7;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f2f5fa}tr{break-inside:avoid}ul{padding-left:20px}li{margin:5px 0}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:0 0 12px}.grid b,.grid span{padding:5px 8px;background:#eef2f8;text-align:center}.grid b{background:#103B92;color:white}.grid .marked{border-bottom:3px solid #FFC600;font-weight:700}.grid .weekend{color:#61718a}.stagecards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0 18px}.stagecards div{padding:12px;background:#eef2f8;border-top:4px solid #103B92}.stagecards strong{font-size:19px;display:block;margin:5px 0}.muted{font-size:11px;color:#52637a}.toolbar{padding:12px;background:#eef2f8;position:sticky;top:0;z-index:3}.toolbar button{padding:10px 20px;background:#103B92;color:white;border:0;border-radius:5px;cursor:pointer}@media print{.toolbar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
 function printPlan(plan,logo,kind='folder'){
  const win=window.open('','_blank');if(!win)throw Error('Autorize a abertura de uma nova janela para imprimir o folder.');
@@ -33,7 +34,7 @@ function printPlan(plan,logo,kind='folder'){
  else if(kind==='entregas')body=deliveries;
  else{
   body='<section class="page cover">'+mark+'<small>COLÉGIO CORA CORALINA · COORDENAÇÃO PEDAGÓGICA</small><h1>Calendário<br>Pedagógico</h1><div class="year">2027</div><p>Planejamento anual | Corpo docente e Gestão</p><p>'+esc(notice)+'</p></section>';
-  body+=page('Apresentação e sumário','<p>Portfólio institucional gerado diretamente dos dados editáveis do Cora Connect. As informações propostas ou pendentes estão identificadas.</p><h3>Conteúdo</h3><ol><li>Etapas e avaliações</li><li>Simulados US, ENEM e SAE Digital</li><li>Calendário mensal — janeiro a dezembro</li><li>Entregas, observações e contracapa</li></ol>'+stageCards);
+  body+=page('Apresentação e sumário','<p>Portfólio institucional gerado diretamente dos dados editáveis do Cora Connect. As informações propostas ou pendentes estão identificadas.</p><h3>Conteúdo</h3><ol><li>Etapas e avaliações</li><li>Simulados – Modelo UECE, ENEM e SAE Digital</li><li>Calendário mensal — janeiro a dezembro</li><li>Entregas, observações e contracapa</li></ol>'+stageCards);
   body+=activities;
   body+=page('Simulados e revisões','<p>'+esc(descriptions)+'</p>'+table(assessmentRows.filter(e=>['US','ENEM','SAE_DIGITAL','revisao'].includes(e.categoria))));
   for(let m=1;m<=12;m++){
@@ -44,7 +45,7 @@ function printPlan(plan,logo,kind='folder'){
    body+=page(months[m-1],grid+(list.length?table(list):'<p>Sem atividades cadastradas neste mês.</p>'));
   }
   body+=deliveries;
-  body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar US ou ENEM. US e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. O cronograma de encerramento da 3ª série e a Aula da Saudade constam nas atividades mensais e devem ser observados na versão atual.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. O fechamento formal da 4ª etapa e as datas ainda pendentes devem ser definidos pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
+  body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar UECE ou ENEM. UECE e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. O cronograma de encerramento da 3ª série e a Aula da Saudade constam nas atividades mensais e devem ser observados na versão atual.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. O fechamento formal da 4ª etapa e as datas ainda pendentes devem ser definidos pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
   body+='<section class="page cover">'+mark+'<h2>Colégio Cora Coralina</h2><p>Coordenação Pedagógica · Cora Connect</p><div class="year">2027</div><p>'+esc(notice)+'</p></section>';
  }
  win.document.open();win.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Calendário Pedagógico Cora 2027</title><style>'+printStyle+'</style></head><body><div class="toolbar"><button type="button" onclick="window.print()">Imprimir / Salvar como PDF</button></div>'+body+'</body></html>');win.document.close();
@@ -64,8 +65,8 @@ function mountManagement({host,api,toast,logo,onSaved}){
  async function load(){
   if(busy)return;busy=true;msg('Consultando o servidor...');
   try{const response=await api('state',undefined,'year=2027');previous=response.publication||null;expected=previous?.updatedAt??null;
-   if(previous?.planning2027){plan=clone(previous.planning2027);msg('Versão compartilhada carregada. Edite e publique para atualizar a Equipe.');onSaved?.(previous)}
-   else{const r=await fetch('./planejamento-2027.json',{cache:'no-store'});if(!r.ok)throw Error('Base de 2027 indisponível');plan=await r.json();msg('Base pronta para publicação. Registros anteriores e anos anteriores serão preservados.')}
+   if(previous?.planning2027){plan=fixNames(previous.planning2027);msg('Versão compartilhada carregada. Edite e publique para atualizar a Equipe.');onSaved?.(previous)}
+   else{const r=await fetch('./planejamento-2027.json',{cache:'no-store'});if(!r.ok)throw Error('Base de 2027 indisponível');plan=fixNames(await r.json());msg('Base pronta para publicação. Registros anteriores e anos anteriores serão preservados.')}
    render();
   }catch(e){msg('Falha: '+e.message)}finally{busy=false}
  }
@@ -93,13 +94,13 @@ function mountManagement({host,api,toast,logo,onSaved}){
    const res=await api('publish',payload);
    const check=await api('state',undefined,'year=2027');
    if(!check.publication?.planning2027||check.publication.updatedAt!==res.updatedAt)throw Error('Publicação enviada, mas não foi possível confirmar a versão. Recarregue antes de repetir.');
-   previous=check.publication;expected=previous.updatedAt;plan=clone(previous.planning2027);render();
+   previous=check.publication;expected=previous.updatedAt;plan=fixNames(previous.planning2027);render();
    const stats=res.push||{};msg('✓ Planejamento publicado e confirmado: '+res.counts.events+' eventos na agenda. Notificação: '+(stats.registered?stats.sent+' envio(s) aceito(s) de '+stats.registered+' dispositivo(s) inscrito(s).':'sem novos envios aceitos nesta operação; o comunicado fica na central de avisos.'));
    toast('Planejamento 2027 salvo no servidor.');onSaved?.(previous);
   }catch(err){msg('Não foi possível confirmar a publicação: '+err.message)}finally{busy=false;b.disabled=false}
  });
 }
-function mountTeacher({host,plan,logo,toast}){
+function mountTeacher({host,plan,logo,toast}){plan=fixNames(plan);
  if(!plan){host.textContent='O planejamento detalhado ainda não foi publicado pela Gestão.';return}
  const stages=plan.etapas.map(s=>'<div class="cp-paper"><b>'+s.etapa+'ª etapa</b><p>'+fmt(s.inicio)+' – '+fmt(s.fim)+(s.fim_avaliacoes&&!s.fim?' · Última AD: '+fmt(s.fim_avaliacoes):'')+'</p><small>'+esc(statuses[s.status_fim]||'A validar')+'</small></div>').join('');
  const row=e=>'<article class="cp-list-entry"><time>'+esc(period(e))+'</time><div><strong>'+esc(e.titulo)+'</strong><span class="cp-tag">'+esc(cats[e.categoria]||e.categoria)+'</span><span class="cp-tag">'+esc(statuses[e.status]||'A validar')+'</span>'+(e.observacao?'<p>'+esc(e.observacao)+'</p>':'')+'</div></article>';
