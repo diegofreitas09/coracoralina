@@ -12,7 +12,7 @@
   {number:1,start:'2027-01-18',end:'2027-04-02'},
   {number:2,start:'2027-04-05',end:'2027-06-23'},
   {number:3,start:'2027-07-26',end:'2027-10-01'},
-  {number:4,start:'2027-10-04',end:'2027-11-30'}
+  {number:4,start:'2027-10-04',end:'2027-12-03'}
  ];
  const WINDOWS=[
   [{kind:'AP2',title:'Avaliações parciais — AP2',start:'2027-03-01',end:'2027-03-05'},
@@ -24,7 +24,7 @@
    {kind:'AD',title:'Avaliações diagnósticas — AD',start:'2027-09-20',end:'2027-09-24'}],
   [{kind:'AP2',title:'Avaliações parciais — AP2',start:'2027-10-25',end:'2027-10-29'},
    {kind:'AR',title:'Avaliações de recomposição — 2º semestre (AR)',start:'2027-11-08',end:'2027-11-12'},
-   {kind:'AD',title:'Avaliações diagnósticas — AD',start:'2027-11-22',end:'2027-11-26'}]
+   {kind:'AD',title:'Avaliações diagnósticas — AD',start:'2027-11-29',end:'2027-12-03'}]
  ];
  // Conjunto da ExpoCora: mesmo formato pedagógico de 2026, deslocado para 11 a 16/09/2027.
  const FAIR=[
