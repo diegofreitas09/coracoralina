@@ -156,7 +156,7 @@
     {
       "id": "SIM-1-US-1",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 1 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)",
       "inicio": "2027-01-22",
       "fim": "2027-01-22",
       "status": "sugerido",
@@ -198,7 +198,7 @@
     {
       "id": "SIM-1-US-2",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 2 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)",
       "inicio": "2027-01-29",
       "fim": "2027-01-29",
       "status": "sugerido",
@@ -625,7 +625,7 @@
     {
       "id": "SIM-2-US-1",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 1 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)",
       "inicio": "2027-04-09",
       "fim": "2027-04-09",
       "status": "sugerido",
@@ -667,7 +667,7 @@
     {
       "id": "SIM-2-US-2",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 2 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)",
       "inicio": "2027-04-16",
       "fim": "2027-04-16",
       "status": "sugerido",
@@ -847,7 +847,7 @@
       "fim": "2027-05-14",
       "status": "registrado",
       "etapa": null,
-      "observacao": "Data indicada no calendário-base; não programar US ou ENEM.",
+      "observacao": "Data indicada no calendário-base; não programar UECE ou ENEM.",
       "dias_explicitos": null,
       "impacto_aulas": "a_validar",
       "pagina_fonte": 11,
@@ -1113,7 +1113,7 @@
     {
       "id": "SIM-3-US-1",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 1 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)",
       "inicio": "2027-07-30",
       "fim": "2027-07-30",
       "status": "sugerido",
@@ -1129,7 +1129,7 @@
     {
       "id": "SIM-3-US-2",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 2 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)",
       "inicio": "2027-08-06",
       "fim": "2027-08-06",
       "status": "sugerido",
@@ -1452,7 +1452,7 @@
     {
       "id": "SIM-4-US-1",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 1 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)",
       "inicio": "2027-10-08",
       "fim": "2027-10-08",
       "status": "sugerido",
@@ -1546,7 +1546,7 @@
     {
       "id": "SIM-4-US-2",
       "categoria": "US",
-      "titulo": "Simulado US · 3ª EM · dia 2 (tarde)",
+      "titulo": "Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)",
       "inicio": "2027-10-22",
       "fim": "2027-10-22",
       "status": "sugerido",
@@ -1926,7 +1926,7 @@
   ],
   "regras": {
     "revisao": "Semana civil de segunda a sexta anterior à semana de início da avaliação.",
-    "3serie": "US (modelo UECE) e ENEM presenciais à tarde, duas aplicações por ciclo, preferencialmente sextas consecutivas no início da etapa; exceções mediante aval. Último ENEM 18 e 25/11; Aula da Saudade 26/11.",
+    "3serie": "Simulado – Modelo UECE e ENEM presenciais à tarde, duas aplicações por ciclo, preferencialmente sextas consecutivas no início da etapa; exceções mediante aval. Último ENEM 18 e 25/11; Aula da Saudade 26/11.",
     "contagem_aulas": "Cruzar grade por professor, turma, disciplina, dia e horário com vigência da etapa e bloqueios por evento/turno/turma. Não descontar eventos sem confirmar impacto.",
     "duracao_aula_minutos": 50,
     "publicacao": "Somente após homologação pela Coordenação. Disparar uma notificação por versão efetivamente publicada; não notificar durante a revisão.",
