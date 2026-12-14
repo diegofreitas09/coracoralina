@@ -117,6 +117,7 @@
     '<span><b>Último acesso</b>'+safe(fmtDate(m.lastLogin))+'</span>'+
     '<span><b>Acessos registrados</b>'+(count===null?'Histórico anterior não disponível':fmtNumber(count))+'</span></div>'+
    '<div class="cp-account-buttons">'+operations.map(action=>'<button type="button" data-account-operation="'+safe(action)+'" data-account-email="'+safe(m.email)+'">'+safe(labels[action])+'</button>').join('')+
+    '<button type="button" data-account-operation="updateName" data-account-email="'+safe(m.email)+'" data-account-name="'+safe(displayName)+'">Editar nome</button>'+ 
     '<button type="button" data-account-operation="editSegments" data-account-email="'+safe(m.email)+'">Editar segmentos</button></div>'+
    '<div class="cp-segment-editor" hidden><strong>Segmentos de atuação</strong>'+segmentInputs(segments)+
     '<button type="button" data-account-operation="updateSegments" data-account-email="'+safe(m.email)+'">Salvar segmentos</button></div></div></details>';
