@@ -1024,7 +1024,7 @@
    content=window.CoraHolidays?.teacherPanel?.(year,events,'all')||'<p>Calendário de feriados indisponível.</p>';
   }else if(tab==='avaliacoes'){
    // Os períodos de avaliações são apresentados exclusivamente em cartões por etapa.
-   content=window.CoraTeamAssessmentCards?.render?.({year,events,stages:annualSource.stages})||
+   content=window.CoraTeamAssessmentCards?.render?.({year,events,stages:annualSource.stages,planning2027:data?.planning2027})||
     '<section class="cp-paper"><h2>Avaliações por etapa</h2><p>Atualize o aplicativo para exibir os quatro cartões.</p></section>';
   }else if(tab==='calendario'){
    const arr=events.filter(e=>Number(e.date.slice(5,7))===month+1);
