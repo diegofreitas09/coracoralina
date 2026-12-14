@@ -212,6 +212,23 @@
   window.CoraHolidays?.mountManager({host:root,getYear:()=>Number(window.CoraYears?.activeYear)||year,onPublish:publishHolidayDecisions});
   window.CoraCompliance?.mount({host:root,getYear:()=>Number(window.CoraYears?.activeYear)||year});
   window.CoraSinepe2027?.mount({host:root,getYear:()=>Number(window.CoraYears?.activeYear)||year});
+  window.CoraPlanning2027?.mountManagement({host:root,api,toast,logo,onSaved:publication=>{
+   if(role!=='gestao'||!publication?.planning2027)return;
+   // Espelha somente os eventos gerenciados pelo planejamento; outros rascunhos continuam intactos.
+   try{
+    const key=eventsKey(2027),local=JSON.parse(localStorage.getItem(key)||'[]');
+    const managed=e=>/^cora-(plan27-|entrega-avaliacoes-2027-|periodo-avaliacao-2027-|simulado-sae-2027-)/.test(String(e.id||''));
+    const incoming=(publication.events||[]).filter(managed);
+    const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s*\[a validar\]/g,'').trim();
+    const keys=new Set(incoming.map(e=>e.date+'|'+norm(e.title)));
+    const before=Array.isArray(local)?local:[];
+    if(!localStorage.getItem('cora_plan27_local_backup_v21'))localStorage.setItem('cora_plan27_local_backup_v21',JSON.stringify(before));
+    localStorage.setItem(key,JSON.stringify([...before.filter(e=>!managed(e)&&!keys.has(e.date+'|'+norm(e.title))),...incoming.map(e=>({...e,status:'Publicado'}))]));
+    window.dispatchEvent(new CustomEvent('cora-data-changed',{detail:{year:2027,source:'planning-2027'}}));
+   }catch(e){console.warn('Planejamento publicado; espelho local não atualizado.',e)}
+   if(Number(window.CoraYears?.activeYear)===2027)void checkYearSync(2027);
+  }});
+  if($('#coraPlan27Manager'))$('#cpYearSync')?.after($('#coraPlan27Manager'));
   const reviewController=window.CoraYearReview?.mount({
    host:$('#cpYearSync'),getYear:()=>Number(window.CoraYears?.activeYear)||2026,
    onChange:(targetYear)=>void checkYearSync(targetYear),notify:toast
@@ -926,6 +943,7 @@
    {...annualSource,events:assessmentOnly?assess:events,
     birthdays:assessmentOnly?[]:annualSource.birthdays,projects:assessmentOnly?[]:annualSource.projects},{pdf,assessmentsOnly:assessmentOnly})||'';
   const sections=[['resumo','Visão Geral'],['calendario','Calendário '+year],['feriados','Feriados e dias letivos'],['etapas','Etapas letivas'],['avaliacoes','Avaliações e Simulados'],['roteiros','Digitação de roteiros'],['entregas','Prazos de entrega'],['aniversarios','🎂 Aniversariantes'],['avisos','Avisos'],['equipe','Equipe em números'],['correcao','Corretor de gabaritos'],['pdf','PDF Anual']];
+  if(year===2027)sections.splice(1,0,['planejamento27','Planejamento 2027']);
   const tabs=`<div class="cp-tabs">${sections.map(([id,label])=>`<button class="${tab===id?'active':''}" data-cp-tab="${id}">${label}</button>`).join('')}</div>`;
   const alertPrompt=!showBell&&unread?'<button type="button" id="cpUnreadPrompt" class="cp-unread-banner">🔔 '+unread+' alerta(s) não lido(s) · Toque para ver os recados da Gestão</button>':'';
 
@@ -990,7 +1008,8 @@
   }else if(tab==='equipe'&&!showBell){
    content=teamStats?window.CoraTeamStats?.render(teamStats)||'<p class="cp-muted">Painel indisponível.</p>':
     '<section class="cp-team-metrics"><div class="cp-main-heading"><h2>Equipe em números</h2></div><p class="cp-muted">'+(teamStatsError?'Não foi possível carregar: '+safe(teamStatsError):'Consultando indicadores da equipe...')+'</p><button type="button" class="cp-btn soft" id="cpRetryTeamStats">Atualizar indicadores</button></section>';
-  }else if(!data&&tab!=='avaliacoes'){content='<div class="cp-paper"><h2>Nenhuma publicação disponível</h2><p class="cp-muted">A Gestão ainda não publicou o calendário e os comunicados para a equipe. O conteúdo ficará disponível aqui após a primeira publicação.</p></div>'}
+  }else if(tab==='planejamento27'&&!showBell){content='<section class="cp-paper" id="cpPlanning27View"></section>';}
+  else if(!data&&tab!=='avaliacoes'){content='<div class="cp-paper"><h2>Nenhuma publicação disponível</h2><p class="cp-muted">A Gestão ainda não publicou o calendário e os comunicados para a equipe. O conteúdo ficará disponível aqui após a primeira publicação.</p></div>'}
   else if(showBell){content=`<div class="cp-bell-panel"><div class="cp-main-heading"><div class="cp-alert-heading-left"><button type="button" class="cp-btn soft cp-back-alert" id="cpBackFromBell" aria-label="Voltar à Equipe Pedagógica">← Voltar</button><h2>🔔 Central de alertas</h2></div><button class="cp-btn soft" id="cpMarkRead">Marcar como lidos</button></div>${alertList.length?alertList.map(a=>`<article class="cp-alert-entry ${a.unread?'unread':''}"><time>${safe(String(a.date||'').slice(0,10))}</time><div><small>${a.kind==='notice'?'Comunicado da Gestão':a.kind==='reminder'?'Lembrete programado':'Evento próximo'}</small><strong>${safe(a.title)}</strong><p>${safe(a.desc||'')}</p>${a.unread?'<span class="cp-tag cp-tag-new">Novo · não lido</span>':''}</div><button class="cp-btn soft" type="button" data-cp-read="${safe(a.id)}">✓ Lido</button></article>`).join(''):'<p class="cp-muted">Nenhuma atividade ou aviso exige atenção no período configurado.</p>'}</div>`;}
   else if(tab==='resumo'){
    const now=new Date();
@@ -1089,6 +1108,7 @@
    <p class="cp-status" id="cpPdfProgress"></p></div>${compactYearSummary()}`;
 
   here.innerHTML=`${showBell?'':`<div class="cp-overview"><div class="cp-metric"><small>Atividades publicadas</small><strong>${events.length}</strong></div><div class="cp-metric"><small>Avaliações e simulados</small><strong>${assess.length}</strong></div><div class="cp-metric"><small>Avisos disponíveis</small><strong>${notes.length}</strong></div></div>${tabs}`}${flowHeader}${alertPrompt}${content}<p class="cp-updated">Última publicação da Gestão: ${data?new Date(data.updatedAt).toLocaleString('pt-BR'):'ainda não publicada'} · Atualização automática enquanto o aplicativo estiver aberto.</p>`;
+  if(tab==='planejamento27'&&!showBell&&here.querySelector('#cpPlanning27View'))window.CoraPlanning2027?.mountTeacher({host:here.querySelector('#cpPlanning27View'),plan:data?.planning2027,logo,toast});
   if(tab==='correcao'&&!showBell)window.CoraGrader?.mount({root:here,callApi:api,toast,profile:teacherProfile});
   if(tab==='roteiros'&&!showBell)void window.CoraRoteiros?.mount?.({role:'equipe',host:here.querySelector('#crTeamPanel'),year,api});
   here.querySelectorAll('[data-cp-delivery-status]').forEach(button=>button.addEventListener('click',async()=>{
