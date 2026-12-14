@@ -2024,5 +2024,64 @@
     "destinatarios": "professores",
     "deduplicar_por_versao": true,
     "enviada": false
-  }
+  },
+  "projects": [
+    [
+      "Projeto Valores: Gratidão",
+      "Projeto Arte Colorindo a Educação: Portinari",
+      "Projeto Dó Ré Mi: músicas infantis"
+    ],
+    [
+      "Projeto Valores: Afetividade",
+      "Projeto Arte Colorindo a Educação: Heitor dos Prazeres",
+      "Projeto Dó Ré Mi: Bailinho de Carnaval"
+    ],
+    [
+      "Projeto Valores: Amizade",
+      "Projeto Arte Colorindo a Educação: Aldemir Martins",
+      "Projeto Dó Ré Mi: rock brasileiro"
+    ],
+    [
+      "Projeto Valores: Solidariedade",
+      "Projeto Arte Colorindo a Educação: Jaime Trindade",
+      "Projeto Dó Ré Mi: música gospel"
+    ],
+    [
+      "Projeto Valores: Amor",
+      "Projeto Arte Colorindo a Educação: Romero Britto",
+      "Projeto Dó Ré Mi: MPB"
+    ],
+    [
+      "Projeto Valores: Humildade",
+      "Projeto Arte Colorindo a Educação: Alfredo Volpi",
+      "Projeto Dó Ré Mi: músicas regionais"
+    ],
+    [
+      "Colônia de férias",
+      "Férias escolares"
+    ],
+    [
+      "Projeto Valores: Respeito",
+      "Projeto Arte Colorindo a Educação: Tarsila do Amaral",
+      "Projeto Dó Ré Mi: músicas folclóricas e cantigas de roda"
+    ],
+    [
+      "ExpoCora — exposição cultural e projetos interdisciplinares",
+      "Interclasse e premiação • Vivência do Dia da Árvore"
+    ],
+    [
+      "Projeto Valores: União",
+      "Projeto Arte Colorindo a Educação: Ivan Cruz",
+      "Projeto Dó Ré Mi: músicas infantis"
+    ],
+    [
+      "Projeto Valores: Paz",
+      "Projeto Arte Colorindo a Educação: artes natalinas",
+      "Projeto Dó Ré Mi: músicas natalinas"
+    ],
+    [
+      "Projeto Valores: Gratidão",
+      "Projeto Dó Ré Mi: jazz e blues"
+    ]
+  ]
 }
