@@ -22,7 +22,7 @@ export function normalizePlan(input){
  return {ano:2027,instituicao:'Colégio Cora Coralina',versao:'2.1-planejamento',aviso:'As datas poderão ser ajustadas conforme orientação da Coordenação Pedagógica.',etapas,eventos};
 }
 export function stagesForPlan(plan){
- return plan.etapas.map(s=>s.inicio&&s.fim?{number:s.etapa,start:s.inicio,end:s.fim}:{number:s.etapa,start:'',end:''});
+ return plan.etapas.map(s=>({number:s.etapa,start:s.inicio||'',end:s.fim||''}));
 }
 export function projectPlan(plan){
  const rows=[...plan.eventos];
@@ -40,6 +40,7 @@ export function projectPlan(plan){
    if(['AP2','AD','revisao','recomposicao'].includes(e.categoria)&&[0,6].includes(weekday))continue;
    dates.push(d.toISOString().slice(0,10));
   }
+  if(['US','ENEM'].includes(e.categoria)&&dates.includes('2027-05-14'))throw Error('14/05 reservado à OBA.');
   const pending=!approved(e.status);
   for(const day of dates){
    const delivery=e.categoria==='entrega'&&!pending&&e.etapa;
@@ -51,6 +52,7 @@ export function projectPlan(plan){
    events.push({id,date:day,title,type,notes,audience:['US','ENEM'].includes(e.categoria)?'3ª série do Ensino Médio':'Professores',mode,...(delivery?{assessmentDelivery:true,stageNumber:e.etapa,deliveryTypes:e.deliveryTypes,leadDays:5}:{} )});
   }
  }
+ if(events.length>4000)throw Error('Excesso de atividades no planejamento.');
  return events.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
 export function mergePlanEvents(existing,plan){
