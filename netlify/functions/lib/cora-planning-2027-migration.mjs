@@ -1,4 +1,4 @@
-import {normalizePlan,mergePlanEvents,stagesForPlan} from './cora-planning-2027.mjs';
+import {normalizePlan,mergePlanEvents,stagesForPlan,projectPlan} from './cora-planning-2027.mjs';
 import {reconcileCarnaval2027} from './cora-carnaval-2027.mjs';
 import {dispatchPush,deliveryId,hasDelivered,markDelivered} from './cora-push-core.mjs';
 // Snapshot da base institucional 2.1 autorizada, usado uma única vez.
@@ -6,11 +6,44 @@ const seed={"ano":2027,"etapas":[{"etapa":1,"inicio":"2027-01-19","fim":"2027-04
 const read={type:'json',consistency:'strong'};
 const noticeId='cora-planejamento-2027-publicado-v21';
 const timestamp=()=>new Date(Date.now()-3*3600000).toISOString().slice(0,16);
+
+// Reprogramação autorizada pela Coordenação: somente 16 aplicações UECE/ENEM.
+// Mantém o identificador estável, a janela oficial de provas e todos os demais registros.
+const schedule2027={"SIM-1-US-1":{"inicio":"2027-02-26","observacao":"Sexta da semana da AP2 (22–26/02).","titulo":"Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)"},"SIM-1-US-2":{"inicio":"2027-03-05","observacao":"Sexta seguinte à AP2.","titulo":"Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)"},"SIM-1-ENEM-1":{"inicio":"2027-04-02","observacao":"Sexta da semana da AD (29/03–02/04).","titulo":"Simulado ENEM · 3ª EM · dia 1 (tarde)"},"SIM-1-ENEM-2":{"inicio":"2027-04-09","observacao":"Sexta seguinte à AD; início da 2ª etapa. Validar aula em campo do Fundamental II.","titulo":"Simulado ENEM · 3ª EM · dia 2 (tarde)"},"SIM-2-US-1":{"inicio":"2027-05-21","observacao":"Sexta da semana da AP2 (17–21/05), conforme calendário pedagógico exportado.","titulo":"Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)"},"SIM-2-US-2":{"inicio":"2027-05-28","observacao":"Sexta seguinte à AP2; validar formação da equipe, se mantida.","titulo":"Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)"},"SIM-2-ENEM-1":{"inicio":"2027-06-11","observacao":"Antecipado uma semana para evitar férias/recesso a partir de 24/06. Validar compatibilidade com SAE.","titulo":"Simulado ENEM · 3ª EM · dia 1 (tarde)"},"SIM-2-ENEM-2":{"inicio":"2027-06-18","observacao":"Sexta da AD (14–18/06); encerra antes do recesso.","titulo":"Simulado ENEM · 3ª EM · dia 2 (tarde)"},"SIM-3-US-1":{"inicio":"2027-09-03","observacao":"Sexta da semana da AP2 (30/08–03/09), conforme calendário pedagógico exportado.","titulo":"Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)"},"SIM-3-US-2":{"inicio":"2027-09-10","observacao":"Sexta seguinte à AP2; confirmar se o interclasse antigo foi remanejado com a ExpoCora.","titulo":"Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)"},"SIM-3-ENEM-1":{"inicio":"2027-09-24","observacao":"Sexta da AD (20–24/09), conforme calendário pedagógico exportado.","titulo":"Simulado ENEM · 3ª EM · dia 1 (tarde)"},"SIM-3-ENEM-2":{"inicio":"2027-10-01","observacao":"Sexta seguinte à AD; último dia da 3ª etapa.","titulo":"Simulado ENEM · 3ª EM · dia 2 (tarde)"},"SIM-4-US-1":{"inicio":"2027-10-22","observacao":"Antecipação da 4ª etapa: sexta anterior à AP2.","titulo":"Simulado – Modelo UECE · 3ª EM · dia 1 (tarde)"},"SIM-4-US-2":{"inicio":"2027-10-29","observacao":"Sexta da semana da AP2 (25–29/10).","titulo":"Simulado – Modelo UECE · 3ª EM · dia 2 (tarde)"},"SIM-4-ENEM-1":{"inicio":"2027-11-19","observacao":"Antecipação da 4ª etapa: sexta anterior à AD. Validar compatibilidade com SAE e demais eventos.","titulo":"Simulado ENEM · 3ª EM · dia 1 (tarde)"},"SIM-4-ENEM-2":{"inicio":"2027-11-25","observacao":"Exceção: quinta à tarde na semana da AD, preservando a Aula da Saudade da 3ª série em 26/11.","titulo":"Simulado ENEM · 3ª EM · dia 2 (tarde)"}};
+const scheduleKey='simulados-2027-ap2-ad-v1-applied';
+function rescheduleSimulados(plan){
+ const eventos=plan.eventos.map(e=>{
+  const target=schedule2027[e.id];if(!target)return e;
+  return {...e,titulo:target.titulo,inicio:target.inicio,fim:target.inicio,
+   status:'sugerido',observacao:target.observacao,dias_explicitos:e.dias_explicitos?.length?[target.inicio]:null};
+ });
+ return {...plan,eventos};
+}
+async function migrateSimulados(store,current){
+ if(await store.get(scheduleKey,read))return current.data;
+ const old=current.data,plan=rescheduleSimulados(old.planning2027);
+ const changed=plan.eventos.filter(e=>Object.hasOwn(schedule2027,e.id));
+ if(changed.length!==16)throw Error('Cronograma de simulados não contém as 16 aplicações esperadas.');
+ const projected=projectPlan({...plan,etapas:[],eventos:changed});
+ const managed=new Set(changed.map(e=>e.id));
+ const events=(old.events||[]).filter(e=>{
+  const m=String(e.id||'').match(/^cora-plan27-(SIM-[1-4]-(?:US|ENEM)-[12])-\d{4}-\d\d-\d\d$/);
+  return !m||!managed.has(m[1]);
+ });
+ const next={...old,planning2027:plan,events:[...events,...projected].sort((a,b)=>a.date.localeCompare(b.date)),updatedAt:new Date().toISOString()};
+ await store.setJSON('backup-simulados-2027-before-ap2-ad-v1',old,{onlyIfNew:true});
+ const written=await store.setJSON('published-2027',next,{onlyIfMatch:current.etag});
+ if(!written.modified)return await store.get('published-2027',read);
+ await store.setJSON(scheduleKey,{at:next.updatedAt,applications:changed.length},{onlyIfNew:true});
+ console.info('CORA_SIMULADOS_2027_REPROGRAMADOS',JSON.stringify(changed.map(e=>({id:e.id,date:e.inicio}))));
+ return next;
+}
+
 export async function initialize2027(store){
  const current=await store.getWithMetadata('published-2027',read);
- if(current?.data?.planning2027)return current.data;
+ if(current?.data?.planning2027)return migrateSimulados(store,current);
  const previous=current?.data||{};
- const plan=normalizePlan(seed);
+ const plan=normalizePlan(rescheduleSimulados(seed));
  // O backup retém integralmente o cronograma anterior; somente as famílias de registros substituídas são removidas.
  if(current)await store.setJSON('backup-planejamento-2027-before-v21',previous,{onlyIfNew:true});
  const legacy=await store.get('published-2026',read);
