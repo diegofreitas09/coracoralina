@@ -26,7 +26,7 @@ function printPlan(plan,logo,kind='folder'){
  const table=arr=>'<table><thead><tr><th style="width:17%">Período</th><th style="width:14%">Categoria</th><th style="width:41%">Atividade / orientação</th><th>Situação</th></tr></thead><tbody>'+arr.map(e=>'<tr><td>'+esc(period(e))+'</td><td>'+esc(cats[e.categoria]||e.categoria)+'</td><td><b>'+esc(e.titulo)+'</b>'+(e.observacao?'<br><span class="muted">'+esc(e.observacao)+'</span>':'')+'</td><td>'+esc(statuses[e.status]||'A validar')+'</td></tr>').join('')+'</tbody></table>';
  const stageCards='<div class="stagecards">'+plan.etapas.map(s=>'<div><b>'+s.etapa+'ª ETAPA</b><strong>'+fmt(s.inicio)+' – '+fmt(s.fim)+'</strong><small>'+esc(s.fim_avaliacoes&&!s.fim?'Última AD: '+fmt(s.fim_avaliacoes):statuses[s.status_fim]||'A validar')+'</small></div>').join('')+'</div>';
  const deliver=rows.filter(e=>e.categoria==='entrega');
- const deliveries=page('Entrega de avaliações',table(deliver)+'<h3>E-mails institucionais</h3><p>'+esc(emailNote)+'</p><p>As diretrizes para a elaboração de itens encontram-se no Manual do Professor. Identificar os arquivos com etapa, série, disciplina e professor.</p>');
+ const deliveries=page('Entrega de avaliações',stageCards+table(deliver)+'<h3>E-mails institucionais</h3><p>'+esc(emailNote)+'</p><p>As diretrizes para a elaboração de itens encontram-se no Manual do Professor. Identificar os arquivos com etapa, série, disciplina e professor.</p>');
  const assessmentRows=rows.filter(e=>['AP2','AD','recomposicao','revisao','US','ENEM','SAE_DIGITAL'].includes(e.categoria));
  const activities=page('Calendário de atividades',stageCards+'<p>'+esc(descriptions)+'</p>'+table(assessmentRows.filter(e=>['AP2','AD','recomposicao'].includes(e.categoria))));
  let body='';
@@ -45,7 +45,7 @@ function printPlan(plan,logo,kind='folder'){
    body+=page(months[m-1],grid+(list.length?table(list):'<p>Sem atividades cadastradas neste mês.</p>'));
   }
   body+=deliveries;
-  body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar UECE ou ENEM. UECE e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. O cronograma de encerramento da 3ª série e a Aula da Saudade constam nas atividades mensais e devem ser observados na versão atual.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. As datas ainda pendentes devem ser definidas pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
+  body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar UECE ou ENEM. UECE e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. O cronograma de encerramento da 3ª série deve ser consultado nas atividades mensais; a Aula da Saudade, quando sem data, consta nos registros pendentes.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. As datas ainda pendentes devem ser definidas pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
   body+='<section class="page cover">'+mark+'<h2>Colégio Cora Coralina</h2><p>Coordenação Pedagógica · Cora Connect</p><div class="year">2027</div><p>'+esc(notice)+'</p></section>';
  }
  win.document.open();win.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Calendário Pedagógico Cora 2027</title><style>'+printStyle+'</style></head><body><div class="toolbar"><button type="button" onclick="window.print()">Imprimir / Salvar como PDF</button></div>'+body+'</body></html>');win.document.close();
