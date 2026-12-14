@@ -21,7 +21,7 @@
  const name=e=>String(e?.title||'Avaliação').replace(/^(?:Início|Fim)\s*:\s*/i,'')
   .replace(/\s*[—–-]\s*[1-4][ªºa]?\s*etapa\s*$/i,'').trim();
  const shortName=(e,k)=>{
-  const t=name(e);
+  const t=name(e).replace(/Simulado\s+US(?:\s*\(modelo UECE\))?/gi,'Simulado – Modelo UECE');
   if(k==='SIMULADO')return t.replace(/\s*[—–-]\s*[1-4][ªºa]?\s*etapa\s*$/i,'');
   return t||'Avaliação';
  };
@@ -68,14 +68,14 @@
  function collectPlan(plan){
   const rows=plan.etapas.map(s=>({number:s.etapa,stage:{number:s.etapa,start:s.inicio,end:s.fim,lastAD:s.fim_avaliacoes},items:[]}));
   const approved=new Set(['registrado','definido_coordenacao','aprovado']);
-  const labels={AP2:'AP2',AD:'AD',recomposicao:'AR',US:'US',ENEM:'ENEM',SAE_DIGITAL:'SAE DIGITAL'};
+  const labels={AP2:'AP2',AD:'AD',recomposicao:'AR',US:'UECE',ENEM:'ENEM',SAE_DIGITAL:'SAE DIGITAL'};
   const groups=new Map(),extra=[];
   for(const e of plan.eventos||[]){
    if(!labels[e.categoria])continue;
    const stage=e.etapa||rows.find(r=>e.inicio&&r.stage.start&&r.stage.end&&e.inicio>=r.stage.start&&e.inicio<=r.stage.end)?.number||(e.categoria==='recomposicao'&&e.inicio>='2027-12-01'?4:null);
    const sim=['US','ENEM','SAE_DIGITAL'].includes(e.categoria);
    const groupKey=['US','ENEM'].includes(e.categoria)?stage+'|'+e.categoria:e.id;
-   if(!groups.has(groupKey))groups.set(groupKey,{title:e.categoria==='US'?'Simulado US (modelo UECE)':e.categoria==='ENEM'?'Simulado ENEM':e.titulo,label:labels[e.categoria],start:e.inicio||'',end:e.fim||'',stage,simulado:sim,dates:[],pending:false,scope:e.categoria==='SAE_DIGITAL'?'On-line em casa · sem impacto nas aulas presenciais':sim?'3ª série EM · presencial · turno da tarde':'',notes:''});
+   if(!groups.has(groupKey))groups.set(groupKey,{title:e.categoria==='US'?'Simulado – Modelo UECE':e.categoria==='ENEM'?'Simulado ENEM':e.titulo,label:labels[e.categoria],start:e.inicio||'',end:e.fim||'',stage,simulado:sim,dates:[],pending:false,scope:e.categoria==='SAE_DIGITAL'?'On-line em casa · sem impacto nas aulas presenciais':sim?'3ª série EM · presencial · turno da tarde':'',notes:''});
    const item=groups.get(groupKey);
    item.pending ||= !approved.has(e.status);
    if(e.inicio&&(!item.start||e.inicio<item.start))item.start=e.inicio;
