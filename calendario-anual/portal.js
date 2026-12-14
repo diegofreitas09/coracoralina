@@ -331,12 +331,23 @@
       const editor=row?.querySelector('.cp-segment-editor');if(editor)editor.hidden=!editor.hidden;
       return;
     }
+    let newName;
+    if(operation==='updateName'){
+      const currentName=btn.dataset.accountName||'';
+      const entered=window.prompt('Informe o nome correto do colaborador:',currentName);
+      if(entered===null)return;
+      newName=entered.trim().replace(/\s+/g,' ');
+      if(newName===currentName)return;
+      if(newName.length<5||newName.length>100){toast('Informe o nome completo (5 a 100 caracteres).');return;}
+      if(!confirm('Alterar o nome de '+currentName+' para '+newName+'? A conta e as permissões serão mantidas.'))return;
+    }
     const label={resetPassword:'Redefinir senha',suspend:'Suspender',disable:'Desativar',enable:'Reativar',reinvite:'Reemitir convite'}[operation];
     const confirmation=operation==='resetPassword'?'Gerar um link de recuperação para '+email+'? Confira a identidade do colaborador antes de compartilhar. A senha atual só será substituída quando ele criar uma nova.':label+' '+email+'?';
-    if(operation!=='updateSegments'&&!confirm(confirmation))return;
+    if(operation!=='updateSegments'&&operation!=='updateName'&&!confirm(confirmation))return;
     btn.disabled=true;
     try{
       const input={operation,email};
+      if(operation==='updateName')input.name=newName;
       if(operation==='updateSegments'){
         input.segments=selectedSegments(row.querySelector('.cp-segment-editor'));
         if(!validSelectedSegments(input.segments))throw new Error('Marque um ou mais segmentos; Todos deve ser usado sozinho.');
@@ -345,6 +356,7 @@
       if(result.inviteUrl)showInvite(result.inviteUrl,result.member?.email);
       if(result.resetUrl)showInvite(result.resetUrl,result.member?.email,'recovery');
       await loadAccounts();
+      if(operation==='updateName')toast('Nome atualizado com sucesso.');
     }catch(error){$('#cpAccountsStatus').textContent=error.message}finally{btn.disabled=false}
   };
   $('#cpDefaultLead').value=String(leadDays);
@@ -451,6 +463,7 @@
        '<div class="cp-account-audit"><span><b>Ativação</b>'+safe(fmtAccess(member.activatedAt))+'</span><span><b>Primeiro acesso monitorado</b>'+safe(fmtAccess(member.firstAccessAt))+'</span><span><b>Último acesso</b>'+safe(fmtAccess(member.lastLogin))+'</span><span><b>Acessos registrados</b>'+(member.accessCount==null?'Histórico anterior não disponível':String(member.accessCount))+'</span></div>'+
        '<div class="cp-account-buttons">'+operations.map(action=>
        '<button type="button" data-account-operation="'+action+'" data-account-email="'+safe(member.email)+'">'+labels[action]+'</button>').join('')+
+       '<button type="button" data-account-operation="updateName" data-account-email="'+safe(member.email)+'" data-account-name="'+safe(member.name)+'">Editar nome</button>'+
        '<button type="button" data-account-operation="editSegments" data-account-email="'+safe(member.email)+'">Editar segmentos</button></div>'+
        '<div class="cp-segment-editor" hidden><strong>Segmentos de atuação</strong>'+segmentCheckboxes(member.segments||[])+
        '<button type="button" data-account-operation="updateSegments" data-account-email="'+safe(member.email)+'">Salvar segmentos</button></div></div>';
