@@ -214,6 +214,29 @@
   window.CoraSinepe2027?.mount({host:root,getYear:()=>Number(window.CoraYears?.activeYear)||year});
   window.CoraPlanning2027?.mountManagement({host:root,api,toast,logo,onSaved:publication=>{
    if(role!=='gestao'||!publication?.planning2027)return;
+   // Sincroniza a quarta etapa nos editores legados sem apagar outros rascunhos ou prazos.
+   try{
+    const official=publication.planning2027;
+    const fourth=official.etapas.find(s=>Number(s.etapa)===4);
+    const ad=official.eventos.find(e=>e.id==='AD-4');
+    const stageApi=window.CoraStages,assessApi=window.CoraAssessments;
+    if(fourth?.inicio&&fourth?.fim&&stageApi){
+     const localStages=stageApi.get(2027);
+     const merged=localStages.map((s,i)=>i===3?{...s,start:fourth.inicio,end:fourth.fim,needsReview:false,originYear:null}:s);
+     if(JSON.stringify(localStages)!==JSON.stringify(merged))stageApi.save(2027,merged);
+    }
+    if(ad?.inicio&&ad?.fim&&assessApi){
+     const local=assessApi.get(2027),row=local.items.find(s=>s.stage===4);
+     if(row){
+      const before=JSON.stringify(row);
+      const existing=row.items.find(x=>/diagn[oó]stic|\bad\b/i.test(x.title||''));
+      if(existing){existing.start=ad.inicio;existing.end=ad.fim;}
+      else row.items.push({title:'Avaliações diagnósticas — AD',start:ad.inicio,end:ad.fim});
+      if(!row.due){const delivery=official.eventos.find(e=>e.categoria==='entrega'&&Number(e.etapa)===4);if(delivery?.inicio){row.due=delivery.inicio;row.deliveryTypes=delivery.deliveryTypes||row.deliveryTypes;}}
+      if(before!==JSON.stringify(row))assessApi.save(local);
+     }
+    }
+   }catch(e){console.warn('Não foi possível sincronizar os editores locais da quarta etapa.',e)}
    // Espelha somente os eventos gerenciados pelo planejamento; outros rascunhos continuam intactos.
    try{
     const key=eventsKey(2027),local=JSON.parse(localStorage.getItem(key)||'[]');
