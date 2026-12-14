@@ -217,6 +217,12 @@
    // Sincroniza a quarta etapa nos editores legados sem apagar outros rascunhos ou prazos.
    try{
     const official=publication.planning2027;
+    if(Array.isArray(publication.projects)&&publication.projects.length===12){
+     const key='cora_month_projects_2027_v1';const prior=localStorage.getItem(key);
+     if(prior&&!localStorage.getItem('cora_projects_2027_backup_institutional'))localStorage.setItem('cora_projects_2027_backup_institutional',prior);
+     localStorage.setItem(key,JSON.stringify(publication.projects));
+     window.dispatchEvent(new CustomEvent('cora-projects-changed',{detail:{year:2027}}));
+    }
     const fourth=official.etapas.find(s=>Number(s.etapa)===4);
     const ad=official.eventos.find(e=>e.id==='AD-4');
     const stageApi=window.CoraStages,assessApi=window.CoraAssessments;
@@ -1138,7 +1144,7 @@
    <p class="cp-status" id="cpPdfProgress"></p></div>${compactYearSummary()}`;
 
   here.innerHTML=`${showBell?'':`<div class="cp-overview"><div class="cp-metric"><small>Atividades publicadas</small><strong>${events.length}</strong></div><div class="cp-metric"><small>Avaliações e simulados</small><strong>${assess.length}</strong></div><div class="cp-metric"><small>Avisos disponíveis</small><strong>${notes.length}</strong></div></div>${tabs}`}${flowHeader}${alertPrompt}${content}<p class="cp-updated">Última publicação da Gestão: ${data?new Date(data.updatedAt).toLocaleString('pt-BR'):'ainda não publicada'} · Atualização automática enquanto o aplicativo estiver aberto.</p>`;
-  if(tab==='planejamento27'&&!showBell&&here.querySelector('#cpPlanning27View'))window.CoraPlanning2027?.mountTeacher({host:here.querySelector('#cpPlanning27View'),plan:data?.planning2027,logo,toast});
+  if(tab==='planejamento27'&&!showBell&&here.querySelector('#cpPlanning27View'))window.CoraPlanning2027?.mountTeacher({host:here.querySelector('#cpPlanning27View'),plan:data?.planning2027,logo,toast,projects:data?.projects||[]});
   if(tab==='correcao'&&!showBell)window.CoraGrader?.mount({root:here,callApi:api,toast,profile:teacherProfile});
   if(tab==='roteiros'&&!showBell)void window.CoraRoteiros?.mount?.({role:'equipe',host:here.querySelector('#crTeamPanel'),year,api});
   here.querySelectorAll('[data-cp-delivery-status]').forEach(button=>button.addEventListener('click',async()=>{
