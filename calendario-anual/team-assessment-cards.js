@@ -35,7 +35,7 @@
   return null;
  };
  const reference2027=[
-  ['2027-01-18','2027-04-02'],['2027-04-05','2027-06-23'],
+  ['2027-01-19','2027-04-02'],['2027-04-05','2027-06-22'],
   ['2027-07-26','2027-10-01'],['2027-10-04','2027-11-30']
  ];
  const stageOf=(e,year,stages)=>{
@@ -65,7 +65,31 @@
  };
  const isWindow=e=>e.assessmentWindow===true||/^cora-periodo-avaliacao-/.test(String(e.id||''))||
   /^(?:Início|Fim)\s*:\s*/i.test(String(e.title||''));
- function collect({year,events=[],stages=[]}={}){
+ function collectPlan(plan){
+  const rows=plan.etapas.map(s=>({number:s.etapa,stage:{number:s.etapa,start:s.inicio,end:s.fim,lastAD:s.fim_avaliacoes},items:[]}));
+  const approved=new Set(['registrado','definido_coordenacao','aprovado']);
+  const labels={AP2:'AP2',AD:'AD',recomposicao:'AR',US:'US',ENEM:'ENEM',SAE_DIGITAL:'SAE DIGITAL'};
+  const groups=new Map(),extra=[];
+  for(const e of plan.eventos||[]){
+   if(!labels[e.categoria])continue;
+   const stage=e.etapa||rows.find(r=>e.inicio&&r.stage.start&&r.stage.end&&e.inicio>=r.stage.start&&e.inicio<=r.stage.end)?.number||(e.categoria==='recomposicao'&&e.inicio>='2027-12-01'?4:null);
+   const sim=['US','ENEM','SAE_DIGITAL'].includes(e.categoria);
+   const groupKey=['US','ENEM'].includes(e.categoria)?stage+'|'+e.categoria:e.id;
+   if(!groups.has(groupKey))groups.set(groupKey,{title:e.categoria==='US'?'Simulado US (modelo UECE)':e.categoria==='ENEM'?'Simulado ENEM':e.titulo,label:labels[e.categoria],start:e.inicio||'',end:e.fim||'',stage,simulado:sim,dates:[],pending:false,scope:e.categoria==='SAE_DIGITAL'?'On-line em casa · sem impacto nas aulas presenciais':sim?'3ª série EM · presencial · turno da tarde':'',notes:''});
+   const item=groups.get(groupKey);
+   item.pending ||= !approved.has(e.status);
+   if(e.inicio&&(!item.start||e.inicio<item.start))item.start=e.inicio;
+   if(e.fim&&(!item.end||e.fim>item.end))item.end=e.fim;
+   if(['US','ENEM'].includes(e.categoria)&&e.inicio)item.dates.push(e.inicio);
+   if(e.status==='fim_pendente')item.end='';
+  }
+  for(const item of groups.values())(item.stage?rows[item.stage-1].items:extra).push(item);
+  for(const r of [...rows,{items:extra}])r.items.sort((a,b)=>(a.start||'9999').localeCompare(b.start||'9999'));
+  const all=[...groups.values()];
+  return {year:2027,stages:rows,extras:extra,totals:{periods:all.filter(e=>!e.simulado).length,simulados:all.filter(e=>e.simulado).length,all:all.length}};
+ }
+ function collect({year,events=[],stages=[],planning2027}={}){
+  if(Number(year)===2027&&planning2027?.etapas?.length===4)return collectPlan(planning2027);
   const y=Number(year),publishedStages=Array.isArray(stages)?stages.filter(st=>Number(st?.number)>=1&&Number(st.number)<=4):[],
    relevant=(Array.isArray(events)?events:[]).filter(e=>String(e.date||'').startsWith(y+'-')&&isAssessment(e)),
    uniqueEvents=new Map();
@@ -112,16 +136,17 @@
    periods:all.filter(e=>!e.simulado).length,simulados:all.filter(e=>e.simulado).length,all:all.length
   }};
  }
- const dateRange=item=>item.start===item.end?dmy(item.start):dmy(item.start)+' a '+dmy(item.end);
+ const dateRange=item=>item.dates?.length?item.dates.sort().map(dmy).join(' e '):!item.start?'A definir':!item.end?dmy(item.start)+' · término a definir':item.start===item.end?dmy(item.start):dmy(item.start)+' a '+dmy(item.end);
  function renderRows(items){
   if(!items.length)return '<div class="cta-assess-empty"><strong>Nenhuma avaliação publicada nesta etapa.</strong><span>O cronograma será exibido quando a Gestão validar e publicar as datas.</span></div>';
   return '<ul class="cta-assess-list">'+items.map(e=>{
-   const typeClass=e.label==='SIMULADO'?'is-simulado':e.label==='AD'?'is-ad':e.label==='AP2'?'is-ap2':e.label==='AR'?'is-ar':'is-other';
+   const typeClass=e.simulado?'is-simulado':e.label==='AD'?'is-ad':e.label==='AP2'?'is-ap2':e.label==='AR'?'is-ar':'is-other';
    const simulated=/\bsae\b/i.test(e.title)?' · 2º EF à 3ª série EM':'';
    return '<li class="cta-assess-item"><span class="cta-assess-tag '+typeClass+'">'+esc(e.label)+'</span>'+
      '<div class="cta-assess-item-body"><strong>'+esc(e.title)+'</strong>'+
      '<span class="cta-assess-date"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>'+esc(dateRange(e))+'</span>'+
-     (e.simulado&&simulated?'<small class="cta-assess-scope">Participantes: 2º ano EF à 3ª série EM</small>':'')+
+     (e.scope?'<small class="cta-assess-scope">'+esc(e.scope)+'</small>':e.simulado&&simulated?'<small class="cta-assess-scope">Participantes: 2º ano EF à 3ª série EM</small>':'')+
+     (e.pending?'<small class="cta-assess-scope" style="color:#896410;font-weight:700">Data a validar pela Coordenação</small>':'')+
      '</div></li>';
   }).join('')+'</ul>';
  }
@@ -129,7 +154,7 @@
   const data=collect(source);
   const cards=data.stages.map(row=>{
    const stage=row.stage||{},hasDate=validDate(stage.start)&&validDate(stage.end);
-   const period=hasDate?dmy(stage.start)+' a '+dmy(stage.end):'Datas da etapa ainda não publicadas';
+   const period=hasDate?dmy(stage.start)+' a '+dmy(stage.end):validDate(stage.start)?dmy(stage.start)+' · término a definir'+(stage.lastAD?' · última AD '+dmy(stage.lastAD):''):'Datas da etapa ainda não publicadas';
    const count=row.items.length;
    return '<article class="cta-stage-card cta-stage-'+row.number+'" aria-label="'+row.number+'ª etapa">'+
     '<div class="cta-stage-head"><span class="cta-stage-number">'+String(row.number).padStart(2,'0')+'</span>'+
@@ -149,7 +174,7 @@
      '<p>Atividades cuja etapa não foi identificada na publicação. A Gestão pode revisar a classificação.</p>'+
      renderRows(data.extras)+'</section>':'')+
    '<p class="cta-assess-foot">Somente informações publicadas pela Gestão. Os <b>Prazos de entrega</b> à coordenação ficam na página <b>Entregas</b>. '+
-   'Cada período é apresentado uma única vez, mesmo quando o calendário registra início e fim separadamente.</p></section>';
+   'Cada período é apresentado uma única vez; datas propostas ou pendentes estão identificadas. As datas poderão ser ajustadas conforme orientação da Coordenação Pedagógica.</p></section>';
  }
  window.CoraTeamAssessmentCards={collect,render,isAssessment,kind};
 })();
