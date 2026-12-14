@@ -1,4 +1,5 @@
 import {gradebookAction} from './lib/cora-gradebook.mjs';
+import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
 import {roteiroAction} from './lib/cora-roteiros.mjs';
 // Access-controlled publication API for the Cora Coralina calendar.
 // Passwords and session keys are set in Netlify project environment variables, never in Git.
@@ -396,16 +397,40 @@ export default async function handler(request,context){
   if(parsedEvents.length!==input.events.length)return answer({error:'Eventos com datas inválidas ou de outro ano: revise o calendário.'},400);
   // Impede a republicação futura dos dias falsos a partir de rascunhos antigos.
   const {events:incomingEvents,removed:removedCarnaval}=reconcileCarnaval2027(parsedEvents,year);
-  const notices=input.notices.map(cleanNotice).filter(n=>n.id&&n.title);
+  let notices=input.notices.map(cleanNotice).filter(n=>n.id&&n.title);
   if(input.birthdays!==undefined&&(!Array.isArray(input.birthdays)||input.birthdays.length>500))return answer({error:'Aniversariantes inválidos'},400);
   const previous=await store.get(publishedKey(year),{type:'json',consistency:'strong'});
+  let planning2027=year===2027?previous?.planning2027:null;
+  const savingPlan=year===2027&&input.planning2027!==undefined;
+  if(savingPlan){
+   if((input.planningExpected??null)!==(previous?.updatedAt??null))return answer({error:'A publicação foi alterada. Recarregue o planejamento antes de salvar.'},409);
+   try{planning2027=normalizePlan(input.planning2027)}catch(error){return answer({error:error.message},400)}
+   // Mantém uma cópia da publicação anterior à primeira importação.
+   if(!previous?.planning2027&&previous){
+    const backupKey='backup-planejamento-2027-before-v21';
+    if(!await store.get(backupKey,{type:'json',consistency:'strong'}))await store.setJSON(backupKey,previous);
+   }
+   // Não substitui comunicados, projetos ou aniversários já publicados.
+   const byNotice=new Map((previous?.notices||[]).map(n=>[n.id,n]));
+   for(const n of notices)byNotice.set(n.id,n);
+   if(!byNotice.has('cora-planejamento-2027-publicado-v21'))byNotice.set('cora-planejamento-2027-publicado-v21',cleanNotice({
+    id:'cora-planejamento-2027-publicado-v21',title:'Calendário Pedagógico 2027 atualizado!',
+    body:'Professores, o planejamento pedagógico de 2027 está disponível na Agenda do Cora Connect. Consultem etapas, avaliações, prazos de entrega, revisões, simulados e eventos institucionais. As datas propostas estão identificadas e poderão ser ajustadas conforme orientação da Coordenação Pedagógica.',
+    type:'Informativo',publishAt:'',expiresAt:'',eventDate:'',leadDays:0
+   }));
+   notices=[...byNotice.values()];
+  }else if(planning2027){
+   const prior=(previous?.notices||[]).find(n=>n.id==='cora-planejamento-2027-publicado-v21');
+   if(prior&&!notices.some(n=>n.id===prior.id))notices.push(prior);
+  }
   // A publicação nova nunca perde o histórico das quatro entregas oficiais de 2026.
   // Dados enviados agora pela Gestão prevalecem; em seguida vêm edições já publicadas;
   // só então completamos IDs inexistentes com as datas oficiais originais.
-  const events=year===2026?includeOfficial2026Deliveries({events:[...incomingEvents,
+  let events=year===2026?includeOfficial2026Deliveries({events:[...incomingEvents,
     ...(previous?.events||[]).filter(e=>e.assessmentDelivery===true&&
       /^cora-entrega-avaliacoes-2026-[1-4]$/.test(String(e.id||''))&&
       !incomingEvents.some(n=>n.id===e.id))]})?.events||incomingEvents:incomingEvents;
+  if(planning2027)events=mergePlanEvents(savingPlan?(previous?.events||incomingEvents):events,planning2027).map(cleanEvent);
   const legacy=year===2026?previous:await store.get(publishedKey(2026),{type:'json',consistency:'strong'});
   const baseBirthdays=input.birthdays===undefined?(Array.isArray(legacy?.birthdays)?legacy.birthdays:DEFAULT_BIRTHDAYS):input.birthdays.map(cleanBirthday).filter(validBirthday);
   // Um novo ano inicia sua própria versão da lista, sem bloquear importações de 2027+.
@@ -413,9 +438,10 @@ export default async function handler(request,context){
   const birthdays=migrated.birthdays.filter((b,i,a)=>a.findIndex(p=>p.id===b.id)===i).sort((a,b)=>a.month-b.month||a.day-b.day||a.name.localeCompare(b.name,'pt-BR'));
   const projects=Array.from({length:12},(_,i)=>(Array.isArray(input.projects?.[i])?input.projects[i]:previous?.projects?.[i]||[])
     .slice(0,80).map(x=>str(x,170)).filter(Boolean));
-  const stages=stagesFor(input.stages??(previous?.stages||(year===2026?STAGES_2026:[])),year);
+  const stages=planning2027?stagesForPlan(planning2027):stagesFor(input.stages??(previous?.stages||(year===2026?STAGES_2026:[])),year);
   if(stages.some(st=>Boolean(st.start)!==Boolean(st.end)||(st.start&&st.end&&st.start>st.end)))return answer({error:'Etapa com início e fim inconsistentes'},400);
   const state=reconcileResults2026({year,updatedAt:new Date().toISOString(),events,notices,birthdays,stages,projects,birthdaySeedVersion:BIRTHDAY_SEED_VERSION,config:{defaultLeadDays:Math.max(0,Math.min(30,Number(input.config?.defaultLeadDays??3)))}},year);
+  if(planning2027)state.planning2027=planning2027;
   await store.setJSON(publishedKey(year),state);
   const previousYears=await store.get('published-years',{type:'json',consistency:'strong'});
   const years=Array.from(new Set([2026,year,...(Array.isArray(previousYears)?previousYears:[]).filter(schoolYear)])).sort((a,b)=>a-b);
