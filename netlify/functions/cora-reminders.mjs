@@ -1,6 +1,7 @@
 /* Netlify Scheduled Function — avisos futuros e lembretes por antecedência.
  * Executa a cada 30 min (UTC), sem acesso público por URL. */
 import {getStore} from '@netlify/blobs';
+import {initialize2027} from './lib/cora-planning-2027-migration.mjs';
 import {reconcileResults2026} from './lib/cora-results-correction.mjs';
 import {dispatchPush,deliveryId,hasDelivered,markDelivered} from './lib/cora-push-core.mjs';
 const publicationStore=()=>getStore('cora-calendar-publications');
@@ -18,9 +19,10 @@ const daysUntil=(date,today)=>{
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return null;
  return Math.round((Date.parse(date+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000);
 };
-export default async function handler(){
+export default async function handler(request,context){
  if(!process.env.CORA_SESSION_SECRET)return;
  const store=publicationStore(),{day,hour,minute}=todayInFortaleza();
+ if(context?.deploy?.context==='production'){try{await initialize2027(store)}catch(e){console.error('CORA_PLANEJAMENTO_2027_MIGRACAO_FALHA',e.message)}}
  const years=await store.get('published-years',{type:'json',consistency:'strong'});
  if(!Array.isArray(years))return;
  // No mesmo dia, enviar lembretes por volta das 9h; cada item tem chave de deduplicação.
@@ -44,6 +46,7 @@ export default async function handler(){
   if(dailyReminder){
    const lead=Math.max(0,Math.min(14,Number(data.config?.defaultLeadDays??3)));
    for(const e of data.events||[]){
+    if(/\[a validar\]/i.test(e.title||''))continue;
     const distance=daysUntil(e.date,day);
     if(e.assessmentDelivery===true){
       // Inicia os avisos em D-5 e repete em dias posteriores somente se nenhum envio foi aceito.
