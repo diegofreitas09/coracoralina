@@ -430,7 +430,7 @@ export default async function handler(request,context){
     ...(previous?.events||[]).filter(e=>e.assessmentDelivery===true&&
       /^cora-entrega-avaliacoes-2026-[1-4]$/.test(String(e.id||''))&&
       !incomingEvents.some(n=>n.id===e.id))]})?.events||incomingEvents:incomingEvents;
-  if(planning2027)events=mergePlanEvents(savingPlan?(previous?.events||incomingEvents):events,planning2027).map(cleanEvent);
+  if(planning2027){try{events=mergePlanEvents(savingPlan?(previous?.events||incomingEvents):events,planning2027).map(cleanEvent)}catch(error){return answer({error:error.message},400)}}
   const legacy=year===2026?previous:await store.get(publishedKey(2026),{type:'json',consistency:'strong'});
   const baseBirthdays=input.birthdays===undefined?(Array.isArray(legacy?.birthdays)?legacy.birthdays:DEFAULT_BIRTHDAYS):input.birthdays.map(cleanBirthday).filter(validBirthday);
   // Um novo ano inicia sua própria versão da lista, sem bloquear importações de 2027+.
@@ -439,7 +439,7 @@ export default async function handler(request,context){
   const projects=Array.from({length:12},(_,i)=>(Array.isArray(input.projects?.[i])?input.projects[i]:previous?.projects?.[i]||[])
     .slice(0,80).map(x=>str(x,170)).filter(Boolean));
   const stages=planning2027?stagesForPlan(planning2027):stagesFor(input.stages??(previous?.stages||(year===2026?STAGES_2026:[])),year);
-  if(stages.some(st=>Boolean(st.start)!==Boolean(st.end)||(st.start&&st.end&&st.start>st.end)))return answer({error:'Etapa com início e fim inconsistentes'},400);
+  if(stages.some(st=>(!planning2027&&Boolean(st.start)!==Boolean(st.end))||(st.start&&st.end&&st.start>st.end)))return answer({error:'Etapa com início e fim inconsistentes'},400);
   const state=reconcileResults2026({year,updatedAt:new Date().toISOString(),events,notices,birthdays,stages,projects,birthdaySeedVersion:BIRTHDAY_SEED_VERSION,config:{defaultLeadDays:Math.max(0,Math.min(30,Number(input.config?.defaultLeadDays??3)))}},year);
   if(planning2027)state.planning2027=planning2027;
   await store.setJSON(publishedKey(year),state);
