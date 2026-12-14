@@ -44,7 +44,7 @@ function printPlan(plan,logo,kind='folder'){
    body+=page(months[m-1],grid+(list.length?table(list):'<p>Sem atividades cadastradas neste mês.</p>'));
   }
   body+=deliveries;
-  body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar US ou ENEM. US e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. As datas de 18 e 25/11 correspondem à proposta de ENEM final e 26/11 à Aula da Saudade.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. O fechamento formal da 4ª etapa e as datas ainda pendentes devem ser definidos pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
+  body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar US ou ENEM. US e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. O cronograma de encerramento da 3ª série e a Aula da Saudade constam nas atividades mensais e devem ser observados na versão atual.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. O fechamento formal da 4ª etapa e as datas ainda pendentes devem ser definidos pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
   body+='<section class="page cover">'+mark+'<h2>Colégio Cora Coralina</h2><p>Coordenação Pedagógica · Cora Connect</p><div class="year">2027</div><p>'+esc(notice)+'</p></section>';
  }
  win.document.open();win.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Calendário Pedagógico Cora 2027</title><style>'+printStyle+'</style></head><body><div class="toolbar"><button type="button" onclick="window.print()">Imprimir / Salvar como PDF</button></div>'+body+'</body></html>');win.document.close();
@@ -64,7 +64,7 @@ function mountManagement({host,api,toast,logo,onSaved}){
  async function load(){
   if(busy)return;busy=true;msg('Consultando o servidor...');
   try{const response=await api('state',undefined,'year=2027');previous=response.publication||null;expected=previous?.updatedAt??null;
-   if(previous?.planning2027){plan=clone(previous.planning2027);msg('Versão compartilhada carregada. Edite e publique para atualizar a Equipe.')}
+   if(previous?.planning2027){plan=clone(previous.planning2027);msg('Versão compartilhada carregada. Edite e publique para atualizar a Equipe.');onSaved?.(previous)}
    else{const r=await fetch('./planejamento-2027.json',{cache:'no-store'});if(!r.ok)throw Error('Base de 2027 indisponível');plan=await r.json();msg('Base pronta para publicação. Registros anteriores e anos anteriores serão preservados.')}
    render();
   }catch(e){msg('Falha: '+e.message)}finally{busy=false}
