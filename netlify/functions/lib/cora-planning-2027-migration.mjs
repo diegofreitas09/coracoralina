@@ -70,12 +70,29 @@ async function migrateFourth(store,current){
  return next;
 }
 
+
+const institutionalProjects2027=[["Projeto Valores: Gratidão","Projeto Arte Colorindo a Educação: Portinari","Projeto Dó Ré Mi: músicas infantis"],["Projeto Valores: Afetividade","Projeto Arte Colorindo a Educação: Heitor dos Prazeres","Projeto Dó Ré Mi: Bailinho de Carnaval"],["Projeto Valores: Amizade","Projeto Arte Colorindo a Educação: Aldemir Martins","Projeto Dó Ré Mi: rock brasileiro"],["Projeto Valores: Solidariedade","Projeto Arte Colorindo a Educação: Jaime Trindade","Projeto Dó Ré Mi: música gospel"],["Projeto Valores: Amor","Projeto Arte Colorindo a Educação: Romero Britto","Projeto Dó Ré Mi: MPB"],["Projeto Valores: Humildade","Projeto Arte Colorindo a Educação: Alfredo Volpi","Projeto Dó Ré Mi: músicas regionais"],["Colônia de férias","Férias escolares"],["Projeto Valores: Respeito","Projeto Arte Colorindo a Educação: Tarsila do Amaral","Projeto Dó Ré Mi: músicas folclóricas e cantigas de roda"],["ExpoCora — exposição cultural e projetos interdisciplinares","Interclasse e premiação • Vivência do Dia da Árvore"],["Projeto Valores: União","Projeto Arte Colorindo a Educação: Ivan Cruz","Projeto Dó Ré Mi: músicas infantis"],["Projeto Valores: Paz","Projeto Arte Colorindo a Educação: artes natalinas","Projeto Dó Ré Mi: músicas natalinas"],["Projeto Valores: Gratidão","Projeto Dó Ré Mi: jazz e blues"]];
+const projectsKey='projetos-institucionais-2027-v1-applied';
+async function migrateProjects2027(store,current){
+ if(!current?.data?.planning2027)return current?.data;
+ if(await store.get(projectsKey,read))return current.data;
+ const old=current.data;
+ const next={...old,projects:institutionalProjects2027,updatedAt:new Date().toISOString()};
+ await store.setJSON('backup-projetos-2027-before-institucional-v1',old,{onlyIfNew:true});
+ const written=await store.setJSON('published-2027',next,{onlyIfMatch:current.etag});
+ if(!written.modified)return await store.get('published-2027',read);
+ await store.setJSON(projectsKey,{at:next.updatedAt,months:12},{onlyIfNew:true});
+ console.info('CORA_PROJETOS_2027_PUBLICADOS',next.updatedAt);
+ return next;
+}
+
 export async function initialize2027(store){
  const current=await store.getWithMetadata('published-2027',read);
  if(current?.data?.planning2027){
   await migrateSimulados(store,current);
   const latest=await store.getWithMetadata('published-2027',read);
-  return migrateFourth(store,latest);
+  await migrateFourth(store,latest);
+  return migrateProjects2027(store,await store.getWithMetadata('published-2027',read));
  }
  const previous=current?.data||{};
  const plan=normalizePlan(adjustFourth(rescheduleSimulados(seed)));
@@ -86,13 +103,14 @@ export async function initialize2027(store){
  let notice=notices.find(n=>n.id===noticeId);
  if(!notice){notice={id:noticeId,title:'Calendário Pedagógico 2027 atualizado!',body:'Professores, o planejamento pedagógico de 2027 está disponível na Agenda do Cora Connect. Consultem etapas, avaliações, prazos, revisões, simulados e eventos. As propostas estão identificadas. As datas poderão ser ajustadas conforme orientação da Coordenação Pedagógica.',type:'Informativo',publishAt:timestamp(),expiresAt:'',eventDate:'',leadDays:0};notices.push(notice)}
  const events=reconcileCarnaval2027(mergePlanEvents(previous.events||[],plan),2027).events;
- const next={...previous,year:2027,updatedAt:new Date().toISOString(),planning2027:plan,events,stages:stagesForPlan(plan),notices,birthdays:previous.birthdays||legacy?.birthdays||[],projects:previous.projects||Array.from({length:12},()=>[]),config:previous.config||{defaultLeadDays:3}};
+ const next={...previous,year:2027,updatedAt:new Date().toISOString(),planning2027:plan,events,stages:stagesForPlan(plan),notices,birthdays:previous.birthdays||legacy?.birthdays||[],projects:institutionalProjects2027,config:previous.config||{defaultLeadDays:3}};
  const written=await store.setJSON('published-2027',next,current?{onlyIfMatch:current.etag}:{onlyIfNew:true});
  if(!written.modified)return await store.get('published-2027',read);
  const confirmed=await store.get('published-2027',read);
  if(!confirmed?.planning2027)throw Error('A publicação 2027 não foi confirmada');
  await store.setJSON(scheduleKey,{at:confirmed.updatedAt,applications:16},{onlyIfNew:true});
  await store.setJSON(fourthKey,{at:confirmed.updatedAt,adStart:'2027-11-29',adEnd:'2027-12-03'},{onlyIfNew:true});
+ await store.setJSON(projectsKey,{at:confirmed.updatedAt,months:12},{onlyIfNew:true});
  for(let i=0;i<3;i++){
   const entry=await store.getWithMetadata('published-years',read);
   const years=Array.from(new Set([2026,2027,...(Array.isArray(entry?.data)?entry.data:[])])).sort((a,b)=>a-b);
