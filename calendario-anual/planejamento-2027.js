@@ -16,7 +16,7 @@ const notice='As datas poderão ser ajustadas conforme orientação da Coordena�
 const emailNote='Fundamental (anos iniciais e finais): coordenacaofundamentalcora@gmail.com · Ensino Médio: coordenacaomediocora@gmail.com';
 const descriptions='AP2: Avaliações Parciais 2. AD: Avaliações Diagnósticas. AR: Avaliação de Recomposição. Simulado – Modelo UECE e ENEM: 3ª série, presenciais à tarde, duas aplicações. SAE Digital: on-line em casa durante a revisão das ADs, sem impacto na carga horária presencial.';
 const printStyle='@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#051830;font:13px Arial,sans-serif;background:#fff}h1,h2,h3{margin:0 0 12px}h1{font-size:42px}h2{font-size:25px}p{line-height:1.45}header{background:#051830;color:#fff;border-bottom:5px solid #FFC600;padding:18px 24px;display:flex;align-items:center;gap:18px;margin-bottom:18px}header img{width:58px;height:70px;object-fit:contain}header small{color:#FFC600}footer{margin-top:18px;border-top:2px solid #FFC600;padding-top:8px;font-size:11px;color:#334155}.page{break-after:page;min-height:175mm;padding:0;position:relative}.page:last-child{break-after:auto}.cover{background:#051830;color:#fff;padding:42px;display:flex;flex-direction:column;justify-content:center;min-height:180mm;border-bottom:12px solid #FFC600}.cover img{width:115px;height:145px;object-fit:contain;margin-bottom:20px}.year{font-size:75px;color:#FFC600;font-weight:800}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;margin-bottom:14px}th{background:#103B92;color:#fff;text-align:left}th,td{padding:7px 8px;border:1px solid #d6dce7;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f2f5fa}tr{break-inside:avoid}ul{padding-left:20px}li{margin:5px 0}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:0 0 12px}.grid b,.grid span{padding:5px 8px;background:#eef2f8;text-align:center}.grid b{background:#103B92;color:white}.grid .marked{border-bottom:3px solid #FFC600;font-weight:700}.grid .weekend{color:#61718a}.stagecards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0 18px}.stagecards div{padding:12px;background:#eef2f8;border-top:4px solid #103B92}.stagecards strong{font-size:19px;display:block;margin:5px 0}.muted{font-size:11px;color:#52637a}.toolbar{padding:12px;background:#eef2f8;position:sticky;top:0;z-index:3}.toolbar button{padding:10px 20px;background:#103B92;color:white;border:0;border-radius:5px;cursor:pointer}@media print{.toolbar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
-function printPlan(plan,logo,kind='folder'){
+function printPlan(plan,logo,kind='folder',projects=[]){
  const win=window.open('','_blank');if(!win)throw Error('Autorize a abertura de uma nova janela para imprimir o folder.');
  const mark=logo?'<img alt="Brasão Cora Coralina" src="'+esc(logo)+'">':'';
  const head=t=>'<header>'+mark+'<div><small>COLÉGIO CORA CORALINA · COORDENAÇÃO PEDAGÓGICA</small><h2>'+esc(t)+' | 2027</h2></div></header>';
@@ -34,7 +34,7 @@ function printPlan(plan,logo,kind='folder'){
  else if(kind==='entregas')body=deliveries;
  else{
   body='<section class="page cover">'+mark+'<small>COLÉGIO CORA CORALINA · COORDENAÇÃO PEDAGÓGICA</small><h1>Calendário<br>Pedagógico</h1><div class="year">2027</div><p>Planejamento anual | Corpo docente e Gestão</p><p>'+esc(notice)+'</p></section>';
-  body+=page('Apresentação e sumário','<p>Portfólio institucional gerado diretamente dos dados editáveis do Cora Connect. As informações propostas ou pendentes estão identificadas.</p><h3>Conteúdo</h3><ol><li>Etapas e avaliações</li><li>Simulados – Modelo UECE, ENEM e SAE Digital</li><li>Calendário mensal — janeiro a dezembro</li><li>Entregas, observações e contracapa</li></ol>'+stageCards);
+  body+=page('Apresentação e sumário','<p>Planejamento institucional do trabalho pedagógico, com etapas, avaliações, projetos e atividades escolares. As datas sujeitas à confirmação estão identificadas.</p><h3>Conteúdo</h3><ol><li>Etapas e avaliações</li><li>Simulados – Modelo UECE, ENEM e SAE Digital</li><li>Calendário mensal — janeiro a dezembro</li><li>Entregas, observações e contracapa</li></ol>'+stageCards);
   body+=activities;
   body+=page('Simulados e revisões','<p>'+esc(descriptions)+'</p>'+table(assessmentRows.filter(e=>['US','ENEM','SAE_DIGITAL','revisao'].includes(e.categoria))));
   for(let m=1;m<=12;m++){
@@ -42,7 +42,8 @@ function printPlan(plan,logo,kind='folder'){
    const list=rows.filter(e=>e.inicio&&e.inicio<=end&&(e.fim||e.inicio)>=start);
    const first=new Date(2027,m-1,1).getDay(),last=new Date(2027,m,0).getDate();
    const grid='<div class="grid">'+['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>'<b>'+x+'</b>').join('')+Array.from({length:42},(_,i)=>{const d=i-first+1;if(d<1||d>last)return '<span>&nbsp;</span>';const iso=prefix+'-'+String(d).padStart(2,'0');const marked=list.some(e=>e.dias_explicitos?.length?e.dias_explicitos.includes(iso):e.inicio<=iso&&(e.fim||e.inicio)>=iso);return '<span class="'+(marked?'marked ':'')+([0,6].includes(i%7)?'weekend':'')+'">'+d+'</span>'}).join('')+'</div>';
-   body+=page(months[m-1],grid+(list.length?table(list):'<p>Sem atividades cadastradas neste mês.</p>'));
+   const themes=Array.isArray(projects[m-1])?projects[m-1]:[];
+   body+=page(months[m-1],grid+(list.length?table(list):'<p>Sem atividades cadastradas neste mês.</p>')+(themes.length?'<h3>Projetos do mês</h3><ul>'+themes.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':''));
   }
   body+=deliveries;
   body+=page('Observações finais','<p>'+esc(notice)+'</p><p>14/05 reservado à OBA; não realizar UECE ou ENEM. UECE e ENEM são presenciais no contraturno da tarde. SAE Digital é on-line em casa. O cronograma de encerramento da 3ª série deve ser consultado nas atividades mensais; a Aula da Saudade, quando sem data, consta nos registros pendentes.</p><p>Não descontar aulas sem confirmar o impacto por turma e turno. As datas ainda pendentes devem ser definidas pela Coordenação.</p><h3>Registros pendentes de data</h3>'+table(rows.filter(e=>!e.inicio)));
@@ -81,7 +82,7 @@ function mountManagement({host,api,toast,logo,onSaved}){
  editor.addEventListener('change',e=>{if(e.target.matches('[data-filter]')){filter=e.target.value;render()}});
  editor.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||!plan||busy)return;
-  if(b.dataset.print){try{printPlan(plan,logo(),b.dataset.print)}catch(error){toast(error.message)}return}
+  if(b.dataset.print){try{printPlan(plan,logo(),b.dataset.print,previous?.projects||plan.projects||[])}catch(error){toast(error.message)}return}
   if(b.hasAttribute('data-add')){plan.eventos.push({id:'NOVO-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),titulo:'Novo evento',categoria:'evento',inicio:null,fim:null,status:'pendente',observacao:'',etapa:null,impacto_aulas:'a_validar'});filter='';render();return}
   if(b.dataset.remove){if(confirm('Excluir este registro do planejamento? A alteração será efetivada ao publicar.')){plan.eventos=plan.eventos.filter(x=>x.id!==b.dataset.remove);render()}return}
   if(!b.hasAttribute('data-save'))return;
@@ -100,14 +101,14 @@ function mountManagement({host,api,toast,logo,onSaved}){
   }catch(err){msg('Não foi possível confirmar a publicação: '+err.message)}finally{busy=false;b.disabled=false}
  });
 }
-function mountTeacher({host,plan,logo,toast}){plan=fixNames(plan);
+function mountTeacher({host,plan,logo,toast,projects=[]}){plan=fixNames(plan);
  if(!plan){host.textContent='O planejamento detalhado ainda não foi publicado pela Gestão.';return}
  const stages=plan.etapas.map(s=>'<div class="cp-paper"><b>'+s.etapa+'ª etapa</b><p>'+fmt(s.inicio)+' – '+fmt(s.fim)+(s.fim_avaliacoes&&!s.fim?' · Última AD: '+fmt(s.fim_avaliacoes):'')+'</p><small>'+esc(statuses[s.status_fim]||'A validar')+'</small></div>').join('');
  const row=e=>'<article class="cp-list-entry"><time>'+esc(period(e))+'</time><div><strong>'+esc(e.titulo)+'</strong><span class="cp-tag">'+esc(cats[e.categoria]||e.categoria)+'</span><span class="cp-tag">'+esc(statuses[e.status]||'A validar')+'</span>'+(e.observacao?'<p>'+esc(e.observacao)+'</p>':'')+'</div></article>';
  host.innerHTML='<h2>Planejamento pedagógico 2027</h2><p>'+esc(notice)+'</p><div class="cp-list">'+stages+'</div><div class="cg-toolbar"><button class="cp-btn gold" data-print="folder">Folder completo (PDF)</button><button class="cp-btn soft" data-print="atividades">Card de atividades</button><button class="cp-btn soft" data-print="entregas">Card de entrega</button></div><p>'+esc(descriptions)+'</p><label>Filtrar por mês <select data-month><option value="">Ano completo</option>'+months.map((m,i)=>'<option value="'+(i+1)+'">'+m+'</option>').join('')+'<option value="pendente">Sem data definida</option></select></label><div class="cp-list" data-list></div>';
  const update=()=>{const m=host.querySelector('[data-month]').value;host.querySelector('[data-list]').innerHTML=ordered(plan.eventos.filter(e=>!m||(m==='pendente'?!e.inicio:e.inicio&&Number(e.inicio.slice(5,7))<=Number(m)&&Number((e.fim||e.inicio).slice(5,7))>=Number(m)))).map(row).join('')||'<p>Sem registros nesta seleção.</p>'};
  host.querySelector('[data-month]').onchange=update;update();
- host.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>{try{printPlan(plan,logo(),b.dataset.print)}catch(e){toast(e.message)}});
+ host.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>{try{printPlan(plan,logo(),b.dataset.print,projects)}catch(e){toast(e.message)}});
 }
 window.CoraPlanning2027={mountManagement,mountTeacher};
 })();
