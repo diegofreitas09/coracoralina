@@ -1046,7 +1046,14 @@
   }else if(tab==='roteiros'){
    content='<section id="crTeamPanel" class="cr-root" aria-label="Roteiros individuais de avaliação"></section>';
   }else if(tab==='entregas'){
-    const rows=events.filter(e=>e.assessmentDelivery).sort((a,b)=>Number(a.stageNumber)-Number(b.stageNumber));
+    // A publicação estruturada contém também os prazos propostos, que precisam ficar visíveis.
+    const confirmed=events.filter(e=>e.assessmentDelivery);
+    const planRows=year===2027&&Array.isArray(data?.planning2027?.eventos)?data.planning2027.eventos.filter(e=>e.categoria==='entrega'):[];
+    const rows=[1,2,3,4].map(stage=>{
+     const item=planRows.find(e=>Number(e.etapa)===stage),approved=confirmed.find(e=>Number(e.stageNumber)===stage);
+     if(item)return {stageNumber:stage,date:item.inicio||'',deliveryTypes:item.deliveryTypes||item.titulo,proposed:!approved||!['registrado','definido_coordenacao','aprovado'].includes(item.status),notes:item.observacao||''};
+     return approved||{stageNumber:stage,date:'',proposed:true};
+    });
     const contents=events.filter(e=>e.type==='Entrega de conteúdo').sort((a,b)=>a.date.localeCompare(b.date));
     const fmt=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'A definir';
     const fundamental='coordenacaofundamentalcora@gmail.com',medio='coordenacaomediocora@gmail.com';
@@ -1057,19 +1064,19 @@
     const identityHtml='<div class="cp-delivery-identity is-authenticated"><div><small>IDENTIFICAÇÃO PESSOAL</small><strong>'+safe(profile?.name||'Professor')+'</strong><p>Conta institucional: '+safe(profile?.email||'')+'. Seus registros são individuais.</p></div></div>';
     const cards=rows.length?rows.map(e=>{
       const stage=Number(e.stageNumber),state=profile?.statuses?.[stage],value=state?.status||'pendente';
-      const ended=e.date<today,active=isActive(stage);
-      const highlight=active&&value!=='entregue';
-      const heading=value==='entregue'?'Entregue — registro realizado':value==='nao_entregou'?'Não entregou · atenção necessária':active?'Pendente de confirmação':'Sem confirmação registrada';
+      const ended=Boolean(e.date)&&e.date<today,active=isActive(stage),proposed=Boolean(e.proposed),canMark=identified&&!proposed&&Boolean(e.date);
+      const highlight=active&&!proposed&&value!=='entregue';
+      const heading=proposed?'Aguardando homologação da Gestão':value==='entregue'?'Entregue — registro realizado':value==='nao_entregou'?'Não entregou · atenção necessária':active?'Pendente de confirmação':'Sem confirmação registrada';
       const detail=state?.updatedAt?' · registrado em '+new Date(state.updatedAt).toLocaleDateString('pt-BR'):'';
       return '<article class="cp-delivery-stage cp-delivery-stage-'+stage+(highlight?' is-focus needs-action':'')+(value==='entregue'?' is-delivered':'')+'" data-delivery-stage="'+stage+'">'+
        '<div class="cp-delivery-stage-top"><div class="cp-delivery-stage-step"><span>'+String(stage).padStart(2,'0')+'</span><div><small>'+names[stage-1]+' etapa</small><strong>'+stage+'ª etapa · '+year+'</strong></div></div>'+
-       '<span class="cp-delivery-time '+(active?'is-active':'')+'">'+(active?'Etapa em andamento':ended?'Prazo encerrado':'Prazo programado')+'</span></div>'+
-       '<div class="cp-delivery-body"><div><small>ENTREGA À COORDENAÇÃO</small><h3>'+fmt(e.date)+'</h3><p>'+safe(e.deliveryTypes||'AP2 / AD / AR')+'</p></div>'+
+       '<span class="cp-delivery-time '+(active?'is-active':'')+'">'+(proposed?(e.date?'Prazo a validar':'A definir pela Gestão'):active?'Etapa em andamento':ended?'Prazo encerrado':'Prazo programado')+'</span></div>'+
+       '<div class="cp-delivery-body"><div><small>ENTREGA À COORDENAÇÃO</small><h3>'+fmt(e.date)+'</h3><p>'+safe(e.deliveryTypes||'Avaliações a definir')+'</p>'+(proposed?'<p class="cp-muted">'+(e.date?'Data proposta, sujeita à confirmação da Coordenação.':'A data ainda não foi definida.')+'</p>':'')+'</div>'+
        '<div class="cp-delivery-personal '+(value==='entregue'?'done':value==='nao_entregou'?'late':'pending')+'">'+
        '<span class="cp-delivery-alarm" aria-hidden="true">'+(value==='entregue'?'✓':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>')+'</span>'+
-       '<div><small>MINHA SITUAÇÃO</small><strong>'+heading+'</strong><p>'+(identified?'Informado pelo professor'+detail:'Identifique-se acima para registrar')+'</p></div></div></div>'+
-       '<div class="cp-delivery-action-row"><button type="button" class="cp-delivery-action is-submit" data-cp-delivery-status="entregue" data-cp-delivery-stage="'+stage+'" '+(!identified?'disabled':'')+' aria-pressed="'+(value==='entregue')+'">✓ Entregue</button>'+
-       '<button type="button" class="cp-delivery-action is-missing" data-cp-delivery-status="nao_entregou" data-cp-delivery-stage="'+stage+'" '+(!identified?'disabled':'')+' aria-pressed="'+(value==='nao_entregou')+'">Não entregou</button></div>'+
+       '<div><small>MINHA SITUAÇÃO</small><strong>'+heading+'</strong><p>'+(proposed?'O registro individual será habilitado após a homologação do prazo.':identified?'Informado pelo professor'+detail:'Identifique-se acima para registrar')+'</p></div></div></div>'+
+       '<div class="cp-delivery-action-row"><button type="button" class="cp-delivery-action is-submit" data-cp-delivery-status="entregue" data-cp-delivery-stage="'+stage+'" '+(!canMark?'disabled':'')+' aria-pressed="'+(value==='entregue')+'">✓ Entregue</button>'+
+       '<button type="button" class="cp-delivery-action is-missing" data-cp-delivery-status="nao_entregou" data-cp-delivery-stage="'+stage+'" '+(!canMark?'disabled':'')+' aria-pressed="'+(value==='nao_entregou')+'">Não entregou</button></div>'+
        '<details class="cp-delivery-contact"><summary>Ver e-mails da coordenação</summary><div>Ensino Fundamental: <a href="mailto:'+fundamental+'">'+fundamental+'</a><br>Ensino Médio: <a href="mailto:'+medio+'">'+medio+'</a></div></details>'+
        '</article>';
     }).join(''):[1,2,3,4].map(n=>
@@ -1078,7 +1085,7 @@
       '<p class="cp-muted">Nenhum prazo de entrega aprovado e publicado para esta etapa. O registro do professor será habilitado quando houver uma data confirmada.</p></article>'
     ).join('');
     content='<div class="cp-main-heading"><h2>Entregas pedagógicas · '+year+'</h2></div>'+
-     '<p class="cp-muted">Acompanhe os prazos por etapa. A marcação é uma declaração pessoal, não confirma o recebimento do arquivo pela coordenação.</p>'+
+     '<p class="cp-muted">Acompanhe os prazos por etapa. Datas propostas ficam visíveis e serão liberadas para registro após homologação. A marcação é uma declaração pessoal, não confirma o recebimento do arquivo pela coordenação.</p>'+
      identityHtml+'<p class="cp-delivery-feedback" id="cpDeliveryFeedback" role="status" aria-live="polite"></p>'+
      '<div class="cp-delivery-stage-grid">'+cards+'</div>'+
      '<div class="cp-main-heading" style="margin-top:24px"><h2>Entrega de conteúdos à coordenação</h2></div>'+
