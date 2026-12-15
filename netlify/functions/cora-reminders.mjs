@@ -19,10 +19,35 @@ const daysUntil=(date,today)=>{
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return null;
  return Math.round((Date.parse(date+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000);
 };
+// Publica uma única vez o aviso da grade de 2027. O envio usa a fila de avisos existente.
+async function publishHorariosNotice(store,day){
+ const marker='cora-horarios-2027-aviso-publicado-v1';
+ if(await store.get(marker,{type:'json',consistency:'strong'}))return;
+ const notice={id:'cora-horarios-2027-disponiveis-v1',title:'Horários de 2027 disponíveis!',
+  body:'Professores, a grade de 2027 do Fundamental II e do Ensino Médio está disponível no Cora Connect. Acesse Horários 2027 para consultar sua grade individual e os horários das turmas. Em caso de dúvida, procure a Coordenação Pedagógica.',
+  type:'Informativo',publishAt:day+'T00:00',expiresAt:'',eventDate:'',leadDays:0};
+ for(const year of [2027,2026]){
+  let done=false;
+  for(let attempt=0;attempt<4&&!done;attempt++){
+   const current=await store.getWithMetadata('published-'+year,{type:'json',consistency:'strong'});
+   if(!current?.data){if(year===2027)throw Error('Grade de 2027 indisponível');done=true;break}
+   if(year===2027&&!current.data.planning2027)throw Error('Planejamento de 2027 indisponível');
+   const notices=current.data.notices||[];
+   if(notices.some(n=>n.id===notice.id)){done=true;break}
+   // Na visualização de 2026, o aviso fica disponível sem gerar um segundo push.
+   const item=year===2027?notice:{...notice,publishAt:''};
+   const result=await store.setJSON('published-'+year,{...current.data,notices:[item,...notices],updatedAt:new Date().toISOString()},{onlyIfMatch:current.etag});
+   done=Boolean(result.modified);
+  }
+  if(!done)throw Error('Publicação concorrente do aviso '+year);
+ }
+ await store.setJSON(marker,{at:new Date().toISOString(),id:notice.id},{onlyIfNew:true});
+}
 export default async function handler(request,context){
  if(!process.env.CORA_SESSION_SECRET)return;
  const store=publicationStore(),{day,hour,minute}=todayInFortaleza();
  if(context?.deploy?.context==='production'){try{await initialize2027(store)}catch(e){console.error('CORA_PLANEJAMENTO_2027_MIGRACAO_FALHA',e.message)}}
+ if(context?.deploy?.context==='production'){try{await publishHorariosNotice(store,day)}catch(e){console.error('CORA_HORARIOS_AVISO_FALHA',e.message)}}
  const years=await store.get('published-years',{type:'json',consistency:'strong'});
  if(!Array.isArray(years))return;
  // No mesmo dia, enviar lembretes por volta das 9h; cada item tem chave de deduplicação.
