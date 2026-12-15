@@ -1,0 +1,39 @@
+
+/* Quadro semanal do Cora Connect */
+.ch-manager-wrap,.ch{font-family:inherit;color:var(--cp-ink,#173252)}
+.ch-manager-wrap{margin:18px auto;padding:18px;border:1px solid #c9d9e9;border-radius:16px;background:#fff;max-width:1500px}
+.ch-manager-wrap>summary,.ch-manage>summary{cursor:pointer;font-weight:750;color:#153b68}
+.ch{padding:18px 0}
+.ch header{border-radius:16px;background:linear-gradient(115deg,#102a4c,#245784);color:#fff;padding:22px 24px;border-bottom:4px solid #dfb34f}
+.ch header small,.ch-next small{font-size:11px;font-weight:800;letter-spacing:.13em;color:#f5d783}
+.ch header h2{color:inherit;margin:5px 0;font-size:clamp(24px,3vw,38px)}
+.ch header p{margin:0;color:#dbe9f8}
+.ch-tabs,.ch-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.ch button,.ch select,.ch input{font:inherit}
+.ch button,.ch select,.ch input{border:1px solid #c5d4e4;border-radius:9px;padding:9px 12px;background:#fff;color:#163b63}
+.ch button{cursor:pointer;font-weight:650}
+.ch button[aria-pressed=true],.ch-actions button:last-child{background:#153b68;color:white;border-color:#153b68}
+.ch button:disabled{opacity:.48;cursor:default}
+.ch h3{color:#17395d;margin:16px 0 12px}
+.ch-picker label,.ch-manage label{display:flex;gap:8px;align-items:center;font-weight:650}
+.ch-picker select{min-width:190px}
+.ch-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:start}
+.ch-day{background:#edf3f9;border:1px solid #d3dfeb;border-radius:12px;overflow:hidden;padding:0 8px 8px}
+.ch-day h4{background:#173b63;color:white;border-bottom:3px solid #deb451;margin:0 -8px 9px;padding:10px 12px;font-size:14px}
+.ch-lesson{background:#fff;border:1px solid #d8e3ef;border-radius:9px;padding:10px;margin:7px 0;overflow-wrap:anywhere}
+.ch-lesson small,.ch-lesson span,.ch-lesson strong{display:block}
+.ch-lesson small{font-size:12px;font-weight:700;color:#4c6683}
+.ch-lesson strong{margin:5px 0 2px;color:#16395e}
+.ch-lesson span,.ch-empty,.ch-note{font-size:13px;color:#546b83}
+.ch-empty{padding:8px}
+.ch-next{display:flex;gap:4px;flex-direction:column;background:#123456;border-radius:12px;padding:14px 18px;margin:14px 0;color:white}
+.ch-alert{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ch-alert small{color:#53677e}
+.ch-manage{margin-top:18px;border:1px solid #d3dfeb;border-radius:12px;padding:15px;background:#f8fafc}
+.ch-manage p,.ch-error,.ch-loading{font-size:14px;color:#50647a}
+.ch-assign{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.ch-assign label{background:#fff;border:1px solid #d7e1ec;border-radius:9px;padding:10px;flex-direction:column;align-items:stretch}
+.ch-assign small,.ch-assign b{display:block}.ch-assign small{font-weight:400;color:#536a82}
+.ch-assign select{width:100%;min-width:0}
+@media(max-width:1000px){.ch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.ch-grid,.ch-assign{grid-template-columns:repeat(2,minmax(0,1fr))}.ch header{padding:16px}.ch-lesson{padding:8px}.ch-picker label{flex-wrap:wrap}.ch-assign{grid-template-columns:1fr}}
+@media(max-width:380px){.ch-grid{grid-template-columns:1fr}}

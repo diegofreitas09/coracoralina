@@ -1,3 +1,4 @@
+import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
 import {initialize2027} from './lib/cora-planning-2027-migration.mjs';
@@ -216,6 +217,11 @@ export default async function handler(request,context){
  }
  if(action==='logout'&&request.method==='POST')return answer({ok:true},200,{'set-cookie':`${COOKIE}=; Max-Age=0; ${baseCookie}`});
  if(!role)return answer({error:'Sessão expirada. Faça login.'},401);
+
+ if(action==='horarios-2027'&&(request.method==='GET'||request.method==='POST')){
+  try{const result=await horariosAction({role,member,request});return answer(result,result.status||200)}
+  catch(error){console.error('Falha nos horários 2027',error.message);return answer({error:'Não foi possível carregar os horários. Contate a Gestão.'},503)}
+ }
 
  // Atendimento pedagógico — acesso restrito à Gestão e à conta individual.
  if(action==='help-list'&&request.method==='GET'){
