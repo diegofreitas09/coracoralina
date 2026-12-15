@@ -1,4 +1,5 @@
 import {normalizePlan,mergePlanEvents,stagesForPlan,projectPlan} from './cora-planning-2027.mjs';
+import {alignJanuaryPlan,alignJanuaryPublication} from './cora-janeiro-2027-audit.mjs';
 import {reconcileCarnaval2027} from './cora-carnaval-2027.mjs';
 import {dispatchPush,deliveryId,hasDelivered,markDelivered} from './cora-push-core.mjs';
 // Snapshot da base institucional 2.1 autorizada, usado uma única vez.
@@ -86,16 +87,32 @@ async function migrateProjects2027(store,current){
  return next;
 }
 
+// Correção limitada aos registros de janeiro que ainda correspondem à base original.
+// Se a Gestão já os editou, a migração é interrompida para preservar suas alterações.
+async function migrateJanuary(store,current){
+ if(!current?.data?.planning2027)return current?.data;
+ const next=alignJanuaryPublication(current.data);
+ if(!next)return current.data;
+ await store.setJSON('backup-janeiro-2027-before-audit-v1',current.data,{onlyIfNew:true});
+ next.updatedAt=new Date().toISOString();
+ const written=await store.setJSON('published-2027',next,{onlyIfMatch:current.etag});
+ if(!written.modified)return await store.get('published-2027',read);
+ console.info('CORA_JANEIRO_2027_ALINHADO',next.updatedAt);
+ return next;
+}
+
 export async function initialize2027(store){
  const current=await store.getWithMetadata('published-2027',read);
  if(current?.data?.planning2027){
   await migrateSimulados(store,current);
   const latest=await store.getWithMetadata('published-2027',read);
   await migrateFourth(store,latest);
-  return migrateProjects2027(store,await store.getWithMetadata('published-2027',read));
+  await migrateProjects2027(store,await store.getWithMetadata('published-2027',read));
+  return migrateJanuary(store,await store.getWithMetadata('published-2027',read));
  }
  const previous=current?.data||{};
- const plan=normalizePlan(adjustFourth(rescheduleSimulados(seed)));
+ const basePlan=normalizePlan(adjustFourth(rescheduleSimulados(seed)));
+ const plan=alignJanuaryPlan(basePlan)||basePlan;
  // O backup retém integralmente o cronograma anterior; somente as famílias de registros substituídas são removidas.
  if(current)await store.setJSON('backup-planejamento-2027-before-v21',previous,{onlyIfNew:true});
  const legacy=await store.get('published-2026',read);

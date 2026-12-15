@@ -114,7 +114,7 @@
     return '<button type="button" class="cp-sync-month '+className+'" data-cp-sync-month="'+m.month+'">'+
      '<strong>'+safe(m.name)+'</strong>'+
      '<small>Na Gestão: '+m.ready+' aprovados · '+m.pending+' em revisão</small>'+
-     '<small>Na Equipe: '+m.published+' publicados</small>'+
+     '<small>Na Equipe: '+m.published+' publicados'+(m.extraManaged?' · '+m.extraManaged+' sem correspondente local':'')+'</small>'+
      '<small>Projetos: '+m.publishedProjects+'/'+m.projects+' · Aniversários: '+m.publishedBirthdays+'</small>'+
      '<span class="cp-sync-status">'+safe(m.status)+(m.stagesPending?' · '+m.stagesPending+' etapa(s) por revisar':'')+'</span></button>';
    }).join('');
