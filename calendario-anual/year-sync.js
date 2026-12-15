@@ -3,7 +3,8 @@
  'use strict';
  const months=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
  const inMonth=(v,i)=>Number(String(v?.date||'').slice(5,7))===i+1;
- const evKey=v=>[String(v.id||''),String(v.date||''),String(v.title||'').trim(),String(v.type||'').trim()].join('|');
+ const evKey=v=>JSON.stringify(['id','date','title','type','notes','time','audience','mode','place']
+  .map(k=>String(v[k]??'').trim()));
  const stringList=v=>Array.isArray(v)?v.map(s=>String(s||'').trim()).filter(Boolean):[];
  const projectKey=v=>JSON.stringify(stringList(v).slice().sort());
  const bKey=v=>[String(v.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase(),Number(v.day),Number(v.month)].join('|');
@@ -26,19 +27,25 @@
    const localP=stringList(projects?.[i]),publishedP=stringList(publishedProjects?.[i]);
    const localB=localBirthdays.filter(v=>Number(v.month)===i+1);
    const publishedB=birthdaysPublished.filter(v=>Number(v.month)===i+1);
+   const localIds=new Set(localReady.map(e=>String(e.id||'')));
+   const extraManaged=publicEvents.filter(e=>/^cora-(plan27-|entrega-avaliacoes-2027-|periodo-avaliacao-2027-|simulado-sae-2027-)/.test(String(e.id||''))&&!localIds.has(String(e.id||''))).length;
    const publishedBirthdaysSet=new Set(publishedB.map(bKey));
-   const missingBirthdays=localB.some(e=>!publishedBirthdaysSet.has(bKey(e)));
+   const missingBirthdays=localB.some(e=>!publishedBirthdaysSet.has(bKey(e)))||
+    publishedB.some(e=>!new Set(localB.map(bKey)).has(bKey(e)));
+   const stageMarks=list=>(Array.isArray(list)?list:[]).flatMap(st=>
+    ['start','end'].filter(k=>Number(String(st?.[k]||'').slice(5,7))===i+1)
+     .map(k=>[Number(st.number),k,st[k]].join('|'))).sort().join(';');
+   const stagesChanged=stageMarks(stages)!==stageMarks(publication?.stages);
    const stagesPending=(Array.isArray(stages)?stages:[]).filter(st=>st?.needsReview&&
       (Number(String(st.start||'').slice(5,7))===i+1||Number(String(st.end||'').slice(5,7))===i+1)).length;
    const changed=hasPublished&&(
-    approvedChanged(localReady,publicEvents)||
-    (localP.length>0&&projectKey(localP)!==projectKey(publishedP))||
-    (localB.length>0&&missingBirthdays));
+    approvedChanged(localReady,publicEvents)||extraManaged>0||
+    projectKey(localP)!==projectKey(publishedP)||missingBirthdays||stagesChanged);
    const noAcademicActivities=!localReady.length&&!publicEvents.length&&!localP.length&&!publishedP.length;
    const status=!hasPublished?'Não publicado':pending.length||stagesPending?'Em revisão':
     changed?'Atualização pendente':noAcademicActivities?'Sem atividades pedagógicas':'Sincronizado';
    return {name,month:i,ready:localReady.length,published:publicEvents.length,
-    pending:pending.length,projects:localP.length,publishedProjects:publishedP.length,
+    pending:pending.length,extraManaged,projects:localP.length,publishedProjects:publishedP.length,
     birthdays:localB.length,publishedBirthdays:publishedB.length,stagesPending,changed,status};
   });
   return {year:Number(year),hasPublished,updatedAt:publication?.updatedAt||null,

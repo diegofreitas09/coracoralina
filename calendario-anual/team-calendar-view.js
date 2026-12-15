@@ -52,7 +52,9 @@
    const date=iso(a.year,a.month,d),ev=monthEvents.filter(e=>e.date===date),
     names=a.birthdays.filter(p=>Number(p.month)===a.month+1&&Number(p.day)===d),
     boundaries=a.stages.flatMap(st=>st.start===date?['Início '+st.number+'ª etapa']:st.end===date?['Fim '+st.number+'ª etapa']:[]);
-   const labels=[...boundaries,...ev.map(x=>String(x.title||'')).filter(Boolean),...names.map(x=>'Aniv.: '+x.name)];
+   const normalizeBoundary=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\bda\s+/g,'').replace(/\bencerramento\b/g,'fim').trim();
+   const boundaryKeys=new Set(boundaries.map(normalizeBoundary));
+   const labels=[...boundaries,...ev.map(x=>String(x.title||'')).filter(x=>x&&!boundaryKeys.has(normalizeBoundary(x))),...names.map(x=>'Aniv.: '+x.name)];
    days+='<div class="cy-day'+(labels.length?' has-events':'')+'" aria-label="'+esc(d+' de '+MONTHS[a.month]+': '+(labels.join('; ')||'sem compromissos'))+'">'+
       '<span class="cy-day-num">'+d+'</span>'+
       labels.slice(0,pdf?2:3).map((label,j)=>'<span class="cy-day-item '+(label.startsWith('Aniv.:')?'is-birthday':label.startsWith('Início ')||label.startsWith('Fim ')?'is-stage':'is-event')+'">'+esc(label)+'</span>').join('')+
