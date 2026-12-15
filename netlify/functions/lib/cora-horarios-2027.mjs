@@ -11,7 +11,7 @@ function base(){
  if(!encoded)throw Error('Base de horários não configurada.');
  const b=JSON.parse(gunzipSync(Buffer.from(encoded,'base64')).toString('utf8'));
  if(!Array.isArray(b.c)||b.c.length!==7||!Array.isArray(b.l)||b.l.length!==168||!Array.isArray(b.g))throw Error('Base de horários inválida.');
- seed={classes:b.c,groups:b.g.map(([key,name,vacancy])=>({key,name,vacancy:!!vacancy})),
+ seed={classes:b.c,groups:b.g.map(([key,name,vacancy])=>({key,name:key==='docente:eloane'?'Erilania':name,vacancy:!!vacancy})),
   lessons:b.l.map(([classId,day,start,end,subject,groupKey])=>({classId,day,start,end,subject,groupKey}))};
  return seed;
 }
@@ -48,7 +48,11 @@ export async function horariosAction({role,member,request}){
   }else return {error:'Ação inválida.',status:400};
   await db.setJSON('state',saved);
  }else if(request.method!=='GET')return {error:'Método inválido.',status:405};
- const editing=role==='gestao', overrides=editing?(saved.draft||saved.published||{}):(saved.published||{});
+ const editing=role==='gestao', overrides={...(editing?(saved.draft||saved.published||{}):(saved.published||{}))};
+ // Corrige vínculos antigos com a grafia incorreta apenas em Projeto de Vida.
+ const oldId=overrides['docente:eloane'];
+ const oldMember=members.find(m=>m.id===oldId);
+ if(oldMember&&/^eloane(?: |$)/.test(norm(oldMember.name)))delete overrides['docente:eloane'];
  const groups=data.groups.map(g=>{
   const explicit=Object.prototype.hasOwnProperty.call(overrides,g.key);
   const assigned=explicit?members.find(m=>m.id===overrides[g.key])||null:defaultMember(g,members);
