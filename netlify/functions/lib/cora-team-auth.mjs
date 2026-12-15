@@ -224,3 +224,11 @@ export async function markDelivery(member,input,isPublished){
  await deliveries().setJSON(member.id,personal);
  return {ok:true,name:member.name,stage,status,updatedAt:now,statuses:await statuses(member,year)};
 }
+
+// Minimal roster for timetable assignment. Never return credentials or session data.
+export async function listScheduleMembers(){
+ const ids=await db().get('member-index',{type:'json',consistency:'strong'})||[];
+ const rows=await Promise.all((Array.isArray(ids)?ids:[]).slice(0,400).map(account));
+ return rows.filter(r=>r&&!isDemoTeacher(r)&&['Ativo','Pendente'].includes(r.status))
+  .map(r=>({id:r.id,name:r.name,status:r.status})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+}

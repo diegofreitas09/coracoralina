@@ -185,6 +185,8 @@
       <button id="cpPublishNow" class="cp-btn cp-manager-publish" type="button">${adminIcon('send')}<span>Publicar para equipe</span></button>
     </nav>
   </header><section id="cpManagerPanel" class="cp-manager-panel cp-hidden"><h2>Comunicação com a equipe</h2><p>Os avisos ficam como rascunho neste dispositivo até você clicar em “Publicar para equipe”. Os eventos locais serão enviados junto com os avisos.</p><div class="cp-form-grid"><label>Título do aviso<input id="cpNoticeTitle" maxlength="130" placeholder="Ex.: Reunião de planejamento"></label><label>Tipo<select id="cpNoticeType"><option>Informativo</option><option>Urgente</option><option>Reunião</option><option>Avaliação</option></select></label><label>Data de início da publicação<input id="cpNoticePublish" type="datetime-local" value="${isoNow()}"></label><label class="cp-wide">Mensagem<textarea id="cpNoticeBody" placeholder="Escreva o recado, orientações ou uma alteração do calendário"></textarea></label><label>Data do evento (opcional)<input type="date" id="cpNoticeEventDate" min="2026-01-01" max="2026-12-31"></label><label>Alertar com antecedência<select id="cpNoticeLead"><option value="0">No dia</option><option value="1">1 dia antes</option><option value="2">2 dias antes</option><option value="3" selected>3 dias antes</option><option value="5">5 dias antes</option><option value="7">7 dias antes</option><option value="14">14 dias antes</option><option value="30">30 dias antes</option></select></label><label>Antecedência padrão de eventos<select id="cpDefaultLead"><option value="0">No dia</option><option value="1">1 dia</option><option value="2">2 dias</option><option value="3">3 dias</option><option value="5">5 dias</option><option value="7">7 dias</option><option value="14">14 dias</option></select></label><div class="cp-wide"><button type="button" class="cp-btn soft" id="cpAddNotice" aria-live="polite">Adicionar aviso</button><span id="cpNoticeSaveFeedback" class="cp-save-feedback" role="status" aria-live="polite"></span></div></div><h3>Avisos preparados</h3><div id="cpNoticeRows"></div><div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:13px"><button class="cp-btn gold" id="cpPublishPanel">Publicar calendário + avisos</button><span class="cp-status">Atualizações não são enviadas automaticamente ao salvar o rascunho.</span></div></section>`;
+  root.querySelector('.cp-manager-bar')?.insertAdjacentHTML('afterend','<details class="ch-manager-wrap"><summary>Horários 2027 · Gestão de professores</summary><div id="chManagerHost"></div></details>');
+  void window.CoraHorarios?.mount({host:root.querySelector('#chManagerHost'),api,role:'gestao'});
   root.querySelector('.cp-manager-bar')?.insertAdjacentHTML('afterend',
    '<details id="cpYearSync" class="cp-year-sync"><summary>Conferência dos 12 meses · Gestão e Equipe <span id="cpYearSyncStatus" class="cp-sync-caption">Verificando...</span></summary>'+
    '<p>Compare o que está organizado neste aparelho com os eventos aprovados e publicados. Importações em revisão não são enviadas aos professores.</p>'+
@@ -960,6 +962,7 @@
   return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(shapes[name]||shapes.calendar)+'</svg>';
  }
  function drawTeam(){const here=$('#cpView');if(!here)return;
+  if(tab==='horarios'&&!showBell&&here.querySelector('[data-ch-team]'))return;
   if(tab==='manual'&&!showBell&&here.querySelector('[data-cora-manual]'))return;
   // Preserva identificações e correções digitadas durante atualizações automáticas.
   if(tab==='correcao'&&!showBell&&$('#coraGrader')?.querySelector('#cgTestForm, #cgResultForm'))return;
@@ -974,7 +977,7 @@
   const selectedMonthGrid=(assessmentOnly=false,pdf=false)=>sameYearView?.monthGrid?.(
    {...annualSource,events:assessmentOnly?assess:events,
     birthdays:assessmentOnly?[]:annualSource.birthdays,projects:assessmentOnly?[]:annualSource.projects},{pdf,assessmentsOnly:assessmentOnly})||'';
-  const sections=[['resumo','Visão Geral'],['calendario','Calendário '+year],['feriados','Feriados e dias letivos'],['etapas','Etapas letivas'],['avaliacoes','Avaliações e Simulados'],['roteiros','Digitação de roteiros'],['manual','Manual do Professor'],['entregas','Prazos de entrega'],['aniversarios','🎂 Aniversariantes'],['avisos','Avisos'],['equipe','Equipe em números'],['correcao','Corretor de gabaritos'],['pdf','PDF Anual']];
+  const sections=[['resumo','Visão Geral'],['horarios','Horários 2027'],['calendario','Calendário '+year],['feriados','Feriados e dias letivos'],['etapas','Etapas letivas'],['avaliacoes','Avaliações e Simulados'],['roteiros','Digitação de roteiros'],['manual','Manual do Professor'],['entregas','Prazos de entrega'],['aniversarios','🎂 Aniversariantes'],['avisos','Avisos'],['equipe','Equipe em números'],['correcao','Corretor de gabaritos'],['pdf','PDF Anual']];
   if(year===2027)sections.splice(1,0,['planejamento27','Planejamento 2027']);
   const tabs=`<div class="cp-tabs">${sections.map(([id,label])=>`<button class="${tab===id?'active':''}" data-cp-tab="${id}">${label}</button>`).join('')}</div>`;
   const alertPrompt=!showBell&&unread?'<button type="button" id="cpUnreadPrompt" class="cp-unread-banner">🔔 '+unread+' alerta(s) não lido(s) · Toque para ver os recados da Gestão</button>':'';
@@ -984,7 +987,7 @@
   const todayISO=dateStr(new Date());
   const currentStage=stageList.find(st=>st.start&&st.end&&todayISO>=st.start&&todayISO<=st.end);
   const closestStage=currentStage||stageList.find(st=>st.start&&st.start>todayISO)||stageList.find(st=>st.start);
-  const quickLinks=[['calendario','calendar','Calendário','Atividades e projetos'],['feriados','calendar','Feriados','Aulas e recessos'],['avaliacoes','check','Avaliações','Provas e simulados'],['roteiros','check','Roteiros','Digitação por disciplina'],
+  const quickLinks=[['horarios','calendar','Horários 2027','Turmas e minha grade'],['calendario','calendar','Calendário','Atividades e projetos'],['feriados','calendar','Feriados','Aulas e recessos'],['avaliacoes','check','Avaliações','Provas e simulados'],['roteiros','check','Roteiros','Digitação por disciplina'],
     ['entregas','clock','Entregas','Prazos e e-mails'],['avisos','message','Comunicados','Orientações da Gestão'],['equipe','people','Equipe em números','Professores e acessos'],['correcao','check','Corretor de gabaritos','Captura e notas da turma'],['pdf','pdf','PDF anual','Documento completo']].map(item=>
     '<button type="button" class="cp-flow-link" data-cp-tab="'+item[0]+'"><span class="cp-flow-icon">'+cpTeamTileIcon(item[1])+'</span>'+
     '<span><strong>'+item[2]+'</strong><small>'+item[3]+'</small></span></button>').join('')+
@@ -1040,7 +1043,8 @@
   }else if(tab==='equipe'&&!showBell){
    content=teamStats?window.CoraTeamStats?.render(teamStats)||'<p class="cp-muted">Painel indisponível.</p>':
     '<section class="cp-team-metrics"><div class="cp-main-heading"><h2>Equipe em números</h2></div><p class="cp-muted">'+(teamStatsError?'Não foi possível carregar: '+safe(teamStatsError):'Consultando indicadores da equipe...')+'</p><button type="button" class="cp-btn soft" id="cpRetryTeamStats">Atualizar indicadores</button></section>';
-  }else if(tab==='manual'&&!showBell){content='<div data-cora-manual></div>';}
+  }else if(tab==='horarios'&&!showBell){content='<div data-ch-team></div>';}
+  else if(tab==='manual'&&!showBell){content='<div data-cora-manual></div>';}
   else if(tab==='planejamento27'&&!showBell){content='<section class="cp-paper" id="cpPlanning27View"></section>';}
   else if(!data&&tab!=='avaliacoes'){content='<div class="cp-paper"><h2>Nenhuma publicação disponível</h2><p class="cp-muted">A Gestão ainda não publicou o calendário e os comunicados para a equipe. O conteúdo ficará disponível aqui após a primeira publicação.</p></div>'}
   else if(showBell){content=`<div class="cp-bell-panel"><div class="cp-main-heading"><div class="cp-alert-heading-left"><button type="button" class="cp-btn soft cp-back-alert" id="cpBackFromBell" aria-label="Voltar à Equipe Pedagógica">← Voltar</button><h2>🔔 Central de alertas</h2></div><button class="cp-btn soft" id="cpMarkRead">Marcar como lidos</button></div>${alertList.length?alertList.map(a=>`<article class="cp-alert-entry ${a.unread?'unread':''}"><time>${safe(String(a.date||'').slice(0,10))}</time><div><small>${a.kind==='notice'?'Comunicado da Gestão':a.kind==='reminder'?'Lembrete programado':'Evento próximo'}</small><strong>${safe(a.title)}</strong><p>${safe(a.desc||'')}</p>${a.unread?'<span class="cp-tag cp-tag-new">Novo · não lido</span>':''}</div><button class="cp-btn soft" type="button" data-cp-read="${safe(a.id)}">✓ Lido</button></article>`).join(''):'<p class="cp-muted">Nenhuma atividade ou aviso exige atenção no período configurado.</p>'}</div>`;}
@@ -1148,6 +1152,7 @@
    <p class="cp-status" id="cpPdfProgress"></p></div>${compactYearSummary()}`;
 
   here.innerHTML=`${showBell?'':`<div class="cp-overview"><div class="cp-metric"><small>Atividades publicadas</small><strong>${events.length}</strong></div><div class="cp-metric"><small>Avaliações e simulados</small><strong>${assess.length}</strong></div><div class="cp-metric"><small>Avisos disponíveis</small><strong>${notes.length}</strong></div></div>${tabs}`}${flowHeader}${alertPrompt}${content}<p class="cp-updated">Última publicação da Gestão: ${data?new Date(data.updatedAt).toLocaleString('pt-BR'):'ainda não publicada'} · Atualização automática enquanto o aplicativo estiver aberto.</p>`;
+  if(tab==='horarios'&&!showBell)void window.CoraHorarios?.mount({host:here.querySelector('[data-ch-team]'),api,role:'equipe'});
   if(tab==='manual'&&!showBell)window.CoraManual?.mount(here.querySelector('[data-cora-manual]'));
   if(tab==='planejamento27'&&!showBell&&here.querySelector('#cpPlanning27View'))window.CoraPlanning2027?.mountTeacher({host:here.querySelector('#cpPlanning27View'),plan:data?.planning2027,logo,toast,projects:data?.projects||[]});
   if(tab==='correcao'&&!showBell)window.CoraGrader?.mount({root:here,callApi:api,toast,profile:teacherProfile});
