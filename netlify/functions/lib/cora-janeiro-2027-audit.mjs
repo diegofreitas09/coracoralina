@@ -37,7 +37,9 @@ export function alignJanuaryPlan(plan){
  if(matchesNew)return plan;
  // Uma edição posterior da Gestão exige conferência antes de substituir a base.
  if(!Object.entries(original).every(([id,[title,start,end]])=>{
-  const e=rows.get(id);return e&&e.titulo===title&&e.inicio===start&&e.fim===end&&!e.dias_explicitos?.length;
+  const e=rows.get(id);return e&&e.titulo===title&&e.inicio===start&&e.fim===end&&
+   e.status==='registrado'&&e.categoria===(['EV-001','EV-002','EV-003'].includes(id)?'formacao':'evento')&&
+   !e.observacao&&!e.dias_explicitos?.length;
  })||replacement.some(([id])=>!Object.hasOwn(original,id)&&rows.has(id)))return null;
  const updated=replacement.map(([id,titulo,inicio,fim,categoria])=>({
   ...(rows.get(id)||{etapa:null,impacto_aulas:'a_validar',observacao:''}),
@@ -57,7 +59,7 @@ export function alignJanuaryPublication(state){
  const published=new Map(events.map(e=>[e.id,e]));
  if([...expected].some(([id,e])=>{
   const current=published.get(id);
-  return !current||['date','title','type','notes','audience'].some(field=>
+  return !current||['date','title','type','notes','audience','time','place','mode','meet','duration'].some(field=>
    String(current[field]||'')!==String(e[field]||''));
  }))return null;
  const newRows=nextPlan.eventos.filter(e=>ids.has(e.id));
