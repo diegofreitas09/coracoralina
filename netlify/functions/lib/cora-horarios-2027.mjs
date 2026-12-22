@@ -4,6 +4,23 @@ import {gunzipSync} from 'node:zlib';
 import {listScheduleMembers} from './cora-team-auth.mjs';
 const DAYS=['Segunda','Terça','Quarta','Quinta','Sexta'];
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+// Ajuste autorizado pela Coordenação em 22/12/2026: somente a 1ª série.
+export function adjustBreno2027(data){
+ const isFirst=s=>/^1\s*[ªºa.]?\s*(?:serie|ano|em|ensino medio)(?:\b|$)/.test(norm(s));
+ const firstIds=data.classes.map((c,i)=>isFirst(c)?i:-1).filter(i=>i>=0);
+ const brenoKeys=new Set(data.groups.filter(g=>/\bbreno\b/.test(norm(g.name))||/\bbreno\b/.test(norm(g.key))).map(g=>g.key));
+ const isPE=l=>norm(l.subject)==='educacao fisica'&&brenoKeys.has(l.groupKey);
+ if(firstIds.length!==1)return {lessons:data.lessons,applied:false,reason:'1ª série não identificada univocamente'};
+ const first=firstIds[0];
+ const target=data.lessons.filter(l=>l.classId===first&&l.day===3&&isPE(l));
+ const project=data.lessons.filter(l=>l.classId===first&&l.day===2&&norm(l.subject)==='projeto de vida');
+ if(target.length!==1||project.length!==1)return {lessons:data.lessons,applied:false,reason:'Aula de Breno ou Projeto de Vida não identificada'};
+ const before=target[0],start=project[0].end,end=12*60+40,day=2;
+ if(start!==11*60+50||before.end-before.start!==end-start)return {lessons:data.lessons,applied:false,reason:'Duração ou término de Projeto de Vida divergente'};
+ const overlaps=l=>l!==before&&l.day===day&&l.start<end&&l.end>start;
+ if(data.lessons.some(l=>overlaps(l)&&(l.classId===first||brenoKeys.has(l.groupKey))))return {lessons:data.lessons,applied:false,reason:'Conflito com a turma ou professor'};
+ return {lessons:data.lessons.map(l=>l===before?{...l,day,start,end}:l),applied:true};
+}
 let seed;
 function base(){
  if(seed)return seed;
@@ -13,6 +30,9 @@ function base(){
  if(!Array.isArray(b.c)||b.c.length!==7||!Array.isArray(b.l)||b.l.length!==168||!Array.isArray(b.g))throw Error('Base de horários inválida.');
  seed={classes:b.c,groups:b.g.map(([key,name,vacancy])=>({key,name:key==='docente:eloane'?'Erilania':name,vacancy:!!vacancy})),
   lessons:b.l.map(([classId,day,start,end,subject,groupKey])=>({classId,day,start,end,subject,groupKey}))};
+ const adjustment=adjustBreno2027(seed);
+ if(adjustment.applied){seed={...seed,lessons:adjustment.lessons};}
+ else console.error('CORA_HORARIOS_BRENO_AJUSTE_NAO_APLICADO',adjustment.reason);
  return seed;
 }
 const store=()=>getStore({name:'cora-horarios-2027',consistency:'strong'});
@@ -68,3 +88,4 @@ export async function horariosAction({role,member,request}){
  return {classes:data.classes,days:DAYS,lessons:data.lessons,groups,personalKeys,
   ...(editing?{members,hasDraft:!!saved.draft}:{}),updatedAt:saved.updatedAt};
 }
+
