@@ -1,3 +1,4 @@
+import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
@@ -365,6 +366,9 @@ export default async function handler(request,context){
   if(year===2027&&context?.deploy?.context==='production'){
    try{await initialize2027(store)}catch(error){console.error('CORA_PLANEJAMENTO_2027_MIGRACAO_FALHA',error.message)}
   }
+  if((year===2026||year===2027)&&context?.deploy?.context==='production'){
+   try{await publishManualNotice(store)}catch(error){console.error('CORA_MANUAL_AVISO_FALHA',error.message)}
+  }
   const yearsStored=await store.get('published-years',{type:'json',consistency:'strong'});
   const availableYears=Array.from(new Set([2026,...(Array.isArray(yearsStored)?yearsStored:[]).filter(schoolYear)])).sort((a,b)=>a-b);
   let state=await store.get(publishedKey(year),{type:'json',consistency:'strong'});
@@ -461,6 +465,7 @@ export default async function handler(request,context){
   const oldNotices=new Map((previous?.notices||[]).map(n=>[String(n.id),n]));
   const now=Date.now();
   for(const notice of state.notices){
+   if(year===2026&&notice.id===MANUAL_NOTICE_ID)continue;
    if(notice.publishAt&&Date.parse(notice.publishAt+'-03:00')>now)continue;
    const old=oldNotices.get(String(notice.id));
    if(old&&old.title===notice.title&&old.body===notice.body&&old.publishAt===notice.publishAt)continue;
