@@ -1,6 +1,7 @@
 /* Netlify Scheduled Function — avisos futuros e lembretes por antecedência.
  * Executa a cada 30 min (UTC), sem acesso público por URL. */
 import {getStore} from '@netlify/blobs';
+import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {initialize2027} from './lib/cora-planning-2027-migration.mjs';
 import {reconcileResults2026} from './lib/cora-results-correction.mjs';
 import {dispatchPush,deliveryId,hasDelivered,markDelivered} from './lib/cora-push-core.mjs';
@@ -48,6 +49,7 @@ export default async function handler(request,context){
  const store=publicationStore(),{day,hour,minute}=todayInFortaleza();
  if(context?.deploy?.context==='production'){try{await initialize2027(store)}catch(e){console.error('CORA_PLANEJAMENTO_2027_MIGRACAO_FALHA',e.message)}}
  if(context?.deploy?.context==='production'){try{await publishHorariosNotice(store,day)}catch(e){console.error('CORA_HORARIOS_AVISO_FALHA',e.message)}}
+ if(context?.deploy?.context==='production'){try{await publishManualNotice(store)}catch(e){console.error('CORA_MANUAL_AVISO_FALHA',e.message)}}
  const years=await store.get('published-years',{type:'json',consistency:'strong'});
  if(!Array.isArray(years))return;
  // No mesmo dia, enviar lembretes por volta das 9h; cada item tem chave de deduplicação.
@@ -58,6 +60,8 @@ export default async function handler(request,context){
   const corrected=reconcileResults2026(data,year);if(corrected!==data){data=corrected;await store.setJSON('published-'+year,data);}
   const pending=[];
   for(const n of data.notices||[]){
+   // O aviso aparece nos dois anos, mas o push é agendado somente em 2027.
+   if(year===2026&&n.id===MANUAL_NOTICE_ID)continue;
    const publishTime=toLocalTime(n.publishAt);
    if(!Number.isFinite(publishTime)||publishTime>Date.now()||Date.now()-publishTime>7*86400000)continue;
    const expiry=toLocalTime(n.expiresAt);if(Number.isFinite(expiry)&&expiry<Date.now())continue;
