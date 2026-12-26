@@ -1,7 +1,7 @@
 {
-  "name": "Calendário Escolar — Colégio Cora Coralina",
-  "short_name": "Agenda Cora",
-  "description": "Gestão multianual de eventos, avaliações, reuniões, projetos e documentos da escola",
+  "name": "Meu Cora",
+  "short_name": "Meu Cora",
+  "description": "Aplicativo do Colégio Cora Coralina para famílias, alunos e equipe escolar.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
