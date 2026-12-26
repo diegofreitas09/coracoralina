@@ -1,3 +1,4 @@
+import {readFamilyAgendaRows} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
@@ -179,6 +180,36 @@ export default async function handler(request,context){
  if(request.method==='OPTIONS')return new Response('',{status:405,headers:HEADERS});
  if(!configured())return answer({error:'Configuracao segura pendente: definir as tres variaveis CORA_* nas configuracoes protegidas do Netlify.',configured:false},503);
  if(!originAllowed(request))return answer({error:'Origem não autorizada'},403);
+
+ if(['family-agenda','family-reset'].includes(action)){
+  if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
+  const key=process.env.CORA_FAMILY_FIREBASE_API_KEY;
+  if(!key)return answer({error:'A escola ainda está configurando o acesso de famílias e alunos.'},503);
+  let input;try{input=await request.json()}catch{return answer({error:'Dados inválidos.'},400)}
+  const email=String(input?.email||'').trim().toLowerCase();
+  if(!email.includes('@')||email.length>254||String(input?.password||'').length>512)return answer({error:'Dados inválidos.'},400);
+  try{
+   const reset=action==='family-reset';
+   const method=reset?'sendOobCode':'signInWithPassword';
+   const identity=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
+    method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
+    body:JSON.stringify(reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
+   });
+   if(reset)return identity.status>=500?answer({error:'Serviço indisponível.'},503):answer({ok:true});
+   if(!identity.ok)return answer({error:'Acesso não autorizado. Confira seu cadastro e sua senha.'},401);
+   const user=await identity.json();
+   const norm=value=>String(value||'').trim().toLowerCase();
+   if(!user.localId||norm(user.email)!==email)return answer({error:'Acesso não autorizado.'},403);
+   const [students,links,recipients,posts]=await readFamilyAgendaRows();
+   const active=students.filter(s=>s[0]&&['ativo','confirmado'].includes(norm(s[7])));
+   const children=active.filter(s=>(s[6]===user.localId&&norm(s[3])===email)||links.some(link=>link[0]===s[0]&&link[1]===user.localId&&norm(link[2])==='ativo'&&norm(link[3])===email));
+   if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
+   return answer({students:children.map(s=>{
+    const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
+    return {name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]).map(p=>({title:p[6],text:p[7],subject:p[3],date:p[8]}))};
+   })},200,{'Cache-Control':'no-store'});
+  }catch{return answer({error:'A agenda está indisponível. Tente novamente mais tarde.'},503)}
+ }
  const policy=await accessPolicy(),member=await currentMember(request,vars().secret),legacy=roleOf(request),role=legacy==='gestao'?'gestao':member?'equipe':!policy.enforced&&legacy==='equipe'?'equipe':null;
  if(action==='me'&&request.method==='GET')return answer({configured:true,role,individualRequired:policy.enforced,member:member?{name:member.name,email:member.email,profile:member.profile}:null});
  if(action==='login'&&request.method==='POST'){
