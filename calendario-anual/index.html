@@ -40,6 +40,58 @@
   <link rel="stylesheet" href="legal-compliance.css?v=20261108-1" />
   <link rel="stylesheet" href="sinepe-2027.css?v=20261108-1" />
 <link rel="stylesheet" href="manual-docente.css?v=20261215-1" />
+<style id="cora-entrada-2027">
+/* Entrada da comunidade escolar */
+#coraPortal .cp-gateway:has(#cpAreaChoices) {
+  --ink: #102e51;
+  padding: clamp(16px, 5vw, 64px);
+  background-color: #123960;
+  background-image: radial-gradient(ellipse at 15% 0%, #2b638a99, transparent 60%), linear-gradient(90deg, #ffffff0b 1px, transparent 1px), linear-gradient(#ffffff0b 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+}
+#coraPortal .cp-login-shell:has(#cpAreaChoices) {
+  max-width: 790px; border: 1px solid #ffffff70; border-radius: 24px;
+  box-shadow: 0 24px 64px #051c3b55, 0 4px 14px #051c3b30;
+}
+#coraPortal .cp-login-head:has(#cpGatewayLogo) {
+  position: relative; display: grid; grid-template-columns: 76px minmax(0,1fr);
+  gap: 20px; padding: 32px 74px 30px 32px; align-items: center;
+  background: #fffdf7; border-bottom: 1px solid #dfdfd2; color: #102e51;
+}
+#coraPortal .cp-login-head:has(#cpGatewayLogo)::after {
+  content: ""; position: absolute; bottom: -2px; left: 32px; height: 4px; width: 48px; background: #e8ad29;
+}
+#coraPortal #cpGatewayLogo {width: 76px; height: 88px; object-fit: contain}
+#coraPortal .cp-login-head:has(#cpGatewayLogo) small {
+  display: block; font: 700 .69rem/1.5 system-ui,sans-serif; letter-spacing: .08em; color: #46647a;
+}
+#coraPortal .cp-login-head:has(#cpGatewayLogo) h1 {
+  font: 600 clamp(1.85rem,4.2vw,3.2rem)/1.08 Georgia,serif; letter-spacing: -.035em; color: #102e51; margin: 7px 0 9px;
+}
+#coraPortal #cpAreaPrompt {font: 450 .95rem/1.45 system-ui,sans-serif; color:#455b70}
+#coraPortal #cpAreaChoices {padding: 25px;gap: 15px}
+#coraPortal #cpAreaChoices .cp-role {
+  position: relative; border: 1px solid transparent; border-radius: 15px;
+  min-height: 126px; padding: 25px 48px 25px 23px; box-shadow: 0 4px 10px #152d471c;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+#coraPortal #cpOpenFamily {background: #f7cc5c;color: #1c3144;}
+#coraPortal #cpOpenSchool {background: #183f69;color: white;}
+#coraPortal #cpAreaChoices .cp-role strong {font: 700 1.3rem/1.2 system-ui,sans-serif; color:inherit;}
+#coraPortal #cpAreaChoices .cp-role span {font: 450 .9rem/1.45 system-ui,sans-serif;color:inherit;}
+#coraPortal #cpAreaChoices .cp-role::after {content:"";position:absolute;right:23px;top:50%;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
+#coraPortal #cpAreaChoices button:focus-visible {outline:3px solid #247ccd;outline-offset:3px}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #coraPortal #cpAreaChoices .cp-role:hover {transform:translateY(-3px);box-shadow:0 8px 16px #152d4729}
+}
+@media(max-width:620px) {
+  #coraPortal .cp-login-head:has(#cpGatewayLogo) {grid-template-columns:54px minmax(0,1fr);gap:13px;padding:24px 18px;align-items:start}
+  #coraPortal #cpGatewayLogo {width:54px;height:65px}
+  #coraPortal .cp-login-head:has(#cpGatewayLogo) small {padding-right:40px;font-size:.61rem;letter-spacing:.06em}
+  #coraPortal #cpAreaChoices {grid-template-columns:1fr;padding:18px;gap:12px}
+  #coraPortal #cpAreaChoices .cp-role {min-height:92px;padding:18px 44px 18px 19px}
+}
+</style>
 </head>
 <body class="portal-locked portal-loading">
 <div id="app" class="layout">
