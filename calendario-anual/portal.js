@@ -68,10 +68,10 @@
   </div>
   <button type="button" class="cp-btn soft" id="cpAreaBack" hidden>← Voltar</button>
   <section id="cpFamilyArea" hidden aria-label="Acesso de famílias e alunos">
-    <form class="cp-auth" id="cpFamilyForm"><label for="cpFamilyEmail">E-mail de acesso</label><input id="cpFamilyEmail" type="email" autocomplete="username" disabled>
-    <label for="cpFamilyPassword">Senha</label><input id="cpFamilyPassword" type="password" autocomplete="current-password" disabled>
-    <button type="submit" class="cp-btn" disabled>Entrar na agenda</button>
-    <p>O acesso de alunos e responsáveis aguarda ativação pela escola.</p></form>
+    <form class="cp-auth" id="cpFamilyForm"><label for="cpFamilyEmail">E-mail de acesso</label><input id="cpFamilyEmail" type="email" autocomplete="username" required>
+    <label for="cpFamilyPassword">Senha</label><input id="cpFamilyPassword" type="password" autocomplete="current-password" required>
+    <button type="submit" class="cp-btn">Entrar na agenda</button>
+    <button type="button" id="cpFamilyReset">Redefinir senha</button></form><p id="cpFamilyStatus" role="status"></p><div id="cpFamilyResults"></div>
   </section>
   <section id="cpSchoolArea" hidden aria-label="Acesso da escola"><div class="cp-role-grid"><button type="button" class="cp-role ${chosen==='gestao'?'active':''}" data-cp-role="gestao"><span class="cp-role-icon">⚙</span><strong>Gestão</strong><span>Organizar o ano, editar eventos e publicar avisos para toda a equipe</span></button><button type="button" class="cp-role ${chosen==='equipe'?'active':''}" data-cp-role="equipe"><span class="cp-role-icon">▦</span><strong>Equipe Pedagógica</strong><span>Consultar o calendário, receber alertas e baixar os materiais publicados</span></button></div><form id="cpLoginForm" class="cp-auth"><div id="cpEmailWrap" ${chosen==='gestao'?'hidden':''}><label for="cpEmail">E-mail individual do colaborador</label><input type="email" id="cpEmail" autocomplete="username" placeholder="professor@exemplo.com" ${chosen==='equipe'?'required':''}></div><label id="cpLegacyWrap" class="cp-legacy-option" ${chosen==='gestao'||individualRequired?'hidden':''}><input type="checkbox" id="cpUseLegacy"> Usar senha coletiva temporária (migração)</label><div><label for="cpPassword">Senha pessoal · <span id="cpRoleLabel">${chosen==='gestao'?'Gestão':'Equipe Pedagógica'}</span></label><input type="password" id="cpPassword" autocomplete="current-password" required placeholder="Digite sua senha"></div><button type="submit" class="cp-btn">Entrar no painel</button><div id="cpFirstAccessWrap" class="cp-first-access" ${chosen==='gestao'?'hidden':''}><button type="button" id="cpFirstAccess">Primeiro acesso? Ativar convite</button><small>Seu acesso precisa ser criado pela Gestão. O cadastro na planilha, sozinho, não gera senha.</small></div><div id="cpForgotWrap" class="cp-forgot-wrap" ${chosen==='gestao'?'hidden':''}><button type="button" id="cpForgotPassword" aria-expanded="false">Esqueci minha senha</button><p id="cpForgotInstructions" hidden>Para recuperar o acesso, solicite à Coordenação um <strong>link individual de redefinição</strong>. A Gestão encontrará seu cadastro em <strong>Acessos da equipe → Redefinir senha</strong>. O link expira em 24 horas. Não compartilhe sua senha nem seu link.</p></div><p class="cp-error" role="alert">${safe(error)}</p></form></section></div></div>`;
   $('#cpGatewayLogo').src=logo();
@@ -86,7 +86,29 @@
   $('#cpOpenSchool').onclick = () => { showArea('school'); root.querySelector('[data-cp-role].active')?.focus(); };
   $('#cpOpenFamily').onclick = () => { showArea('family'); $('#cpAreaBack').focus(); };
   $('#cpAreaBack').onclick = () => { const trigger = $('#cpSchoolArea').hidden ? $('#cpOpenFamily') : $('#cpOpenSchool'); $('#cpPassword').value = ''; showArea(''); trigger.focus(); };
-  $('#cpFamilyForm').onsubmit = event => event.preventDefault();
+  let familyRequest=0;
+  const clearFamily=()=>{familyRequest++;$('#cpFamilyForm').reset();$('#cpFamilyForm').hidden=false;$('#cpFamilyStatus').textContent='';$('#cpFamilyResults').replaceChildren();};
+  $('#cpAreaBack').addEventListener('click',clearFamily);
+  $('#cpFamilyForm').onsubmit=async event=>{
+    event.preventDefault();
+    const seq=++familyRequest;
+    const password=$('#cpFamilyPassword').value;
+    $('#cpFamilyPassword').value='';
+    $('#cpFamilyStatus').textContent='Consultando a agenda…';
+    try{
+      const result=await api('family-agenda',{email:$('#cpFamilyEmail').value,password});
+      if(seq!==familyRequest)return;
+      $('#cpFamilyForm').hidden=true;
+      $('#cpFamilyStatus').textContent='Agenda escolar';
+      $('#cpFamilyResults').innerHTML=result.students.map(s=>'<section><h2>'+safe(s.name)+' · '+safe(s.className)+'</h2>'+ (s.posts.length?s.posts.map(p=>'<article><h3>'+safe(p.title)+'</h3><small>'+safe(p.subject)+' · '+safe(p.date)+'</small><p>'+safe(p.text)+'</p></article>').join(''):'<p>Nenhuma atividade publicada para este aluno.</p>')+'</section>').join('');
+    }catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
+  };
+  $('#cpFamilyReset').onclick=async()=>{
+    if(!$('#cpFamilyEmail').reportValidity())return;
+    const seq=++familyRequest;
+    try{await api('family-reset',{email:$('#cpFamilyEmail').value});if(seq===familyRequest)$('#cpFamilyStatus').textContent='Se a conta estiver cadastrada, confira o e-mail de redefinição.';}
+    catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
+  };
   showArea(error ? 'school' : '');
   root.querySelectorAll('[data-cp-role]').forEach(b=>b.onclick=()=>{chosen=b.dataset.cpRole;root.querySelectorAll('[data-cp-role]').forEach(x=>x.classList.toggle('active',x===b));$('#cpRoleLabel').textContent=chosen==='gestao'?'Gestão':'Equipe Pedagógica';$('#cpEmailWrap').hidden=chosen==='gestao';$('#cpLegacyWrap').hidden=chosen==='gestao'||individualRequired;$('#cpUseLegacy').checked=false;$('#cpFirstAccessWrap').hidden=chosen==='gestao';$('#cpForgotWrap').hidden=chosen==='gestao';$('#cpEmail').required=chosen==='equipe';(chosen==='equipe'?$('#cpEmail'):$('#cpPassword')).focus()});
   $('#cpUseLegacy').onchange=()=>{const collective=$('#cpUseLegacy').checked;$('#cpEmailWrap').hidden=collective;$('#cpEmail').required=!collective};
