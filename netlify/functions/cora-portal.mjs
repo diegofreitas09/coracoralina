@@ -1,4 +1,4 @@
-import {readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
+import {familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
@@ -181,7 +181,7 @@ export default async function handler(request,context){
  if(!configured())return answer({error:'Configuracao segura pendente: definir as tres variaveis CORA_* nas configuracoes protegidas do Netlify.',configured:false},503);
  if(!originAllowed(request))return answer({error:'Origem não autorizada'},403);
 
- if(['family-agenda','family-reset'].includes(action)){
+ if(['family-agenda','family-reset','family-event'].includes(action)){
   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
   const key=process.env.CORA_FAMILY_FIREBASE_API_KEY;
   if(!key)return answer({error:'A escola ainda está configurando o acesso de famílias e alunos.'},503);
@@ -190,27 +190,41 @@ export default async function handler(request,context){
   if(!email.includes('@')||email.length>254||String(input?.password||'').length>512)return answer({error:'Dados inválidos.'},400);
   try{
    const reset=action==='family-reset';
-   const method=reset?'sendOobCode':'signInWithPassword';
+   const tracking=action==='family-event';
+   const method=tracking?'lookup':reset?'sendOobCode':'signInWithPassword';
    const identity=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
-    body:JSON.stringify(reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
+    body:JSON.stringify(tracking?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
    });
    if(reset)return identity.status>=500?answer({error:'Serviço indisponível.'},503):answer({ok:true});
    if(!identity.ok)return answer({error:'Acesso não autorizado. Confira seu cadastro e sua senha.'},401);
-   const user=await identity.json();
+   const auth=await identity.json(),user=tracking?auth.users?.[0]:auth;
+   if(!user)return answer({error:'Sessão expirada.'},401);
    const norm=value=>String(value||'').trim().toLowerCase();
    if(!user.localId||norm(user.email)!==email)return answer({error:'Acesso não autorizado.'},403);
    const [students,links,recipients,posts]=await readFamilyAgendaRows();
    const active=students.filter(s=>s[0]&&['ativo','confirmado'].includes(norm(s[7])));
    const children=active.filter(s=>(s[6]===user.localId&&norm(s[3])===email)||links.some(link=>link[0]===s[0]&&link[1]===user.localId&&norm(link[2])==='ativo'&&norm(link[3])===email));
    if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
-   return answer({students:children.map(s=>{
+   const accounts=children.map(s=>{
     const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
-    return {name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
-      const base={title:p[6],periods:p[12]||'',subject:p[3],date:p[8]||String(p[11]).slice(0,10)};
+    return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
+      const base={id:p[0],title:p[6],periods:p[12]||'',subject:p[3],date:p[8]||String(p[11]).slice(0,10)};
       return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15]},{...base,kind:'casa',text:p[13],url:p[16]}].filter(item=>item.text||item.url):[{...base,kind:p[5],text:p[7]}];
     })};
-   })},200,{'Cache-Control':'no-store'});
+   });
+   const now=new Date().toISOString(), makeRow=(student,event,item)=>[crypto.randomUUID(),now,user.localId,student.profile,student.id,student.className,event,item||'',''];
+   if(tracking){
+    const student=accounts.find(s=>s.id===input.studentId);
+    if(!student)return answer({error:'Aluno fora do vínculo.'},403);
+    const item=student.posts.find(p=>p.id===input.item),event=input.event;
+    const permitted=event==='atividades' ? student.posts.some(p=>['classe','casa'].includes(p.kind)&&p.date===input.item)
+      : item&&({aviso:['aviso_lido'],lembrete:['lembrete_aberto'],roteiro:['roteiro_aberto','roteiro_download_solicitado']}[item.kind]||[]).includes(event);
+    if(!permitted)return answer({error:'Material indisponível.'},403);
+    await recordFamilyEvents([makeRow(student,event,input.item)]);return answer({ok:true});
+   }
+   await recordFamilyEvents(accounts.map(s=>makeRow(s,'login','')));
+   return answer({students:accounts,token:user.idToken},200,{'Cache-Control':'no-store'});
   }catch{return answer({error:'A agenda está indisponível. Tente novamente mais tarde.'},503)}
  }
  const policy=await accessPolicy(),member=await currentMember(request,vars().secret),legacy=roleOf(request),role=legacy==='gestao'?'gestao':member?'equipe':!policy.enforced&&legacy==='equipe'?'equipe':null;
@@ -254,6 +268,26 @@ export default async function handler(request,context){
  if(!role)return answer({error:'Sessão expirada. Faça login.'},401);
 
 
+ if(action==='family-management'){
+  if(role!=='gestao')return answer({error:'Área restrita à Gestão.'},403);
+  try{
+   const [students,links,recipients,posts]=await readFamilyAgendaRows();
+   const year=url.searchParams.get('year');
+   const roster=students.filter(s=>s[0]&&s[4]===year);
+   if(request.method==='GET'){
+    const events=await familyAccessRows(), ids=new Set(roster.map(s=>s[0]));
+    return answer({students:roster.map(s=>({id:s[0],name:s[2],email:s[3],className:s[5],status:s[7],contacts:links.filter(l=>l[0]===s[0]).map(l=>({id:l[1],email:l[3],status:l[2]}))})),
+     events:events.filter(e=>ids.has(e[4])&&String(e[1]).startsWith(year)).map(e=>({time:e[1],user:e[2],profile:e[3],student:e[4],event:e[6],item:e[7]})),
+     posts:posts.filter(p=>p[1]===year&&p[9]==='publicada'&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).map(p=>({id:p[0],title:p[6],kind:p[5],text:p[7],date:p[8],home:p[13],className:p[2],audience:[...new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda'&&r[4]).map(r=>r[2]))]}))},200,{'Cache-Control':'no-store'});
+   }
+   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
+   const input=await request.json(),id=crypto.randomUUID(),stamp=new Date().toISOString();
+   const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
+   if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
+   await publishFamilyItem([id,year,input.className,'','gestao',input.kind,input.title.trim(),input.text.trim(),stamp.slice(0,10),'publicada','Gestão',stamp],audience.map(s=>[id,'agenda',s[0],s[5],stamp]));
+   return answer({ok:true});
+  }catch{return answer({error:'Não foi possível consultar ou atualizar a base da família.'},503)}
+ }
  if(action==='school-agenda'){
   const manager=role==='gestao';
   if(!manager&&(!member||member.profile!=='Professor'&&member.profile!=='Coordenação'))return answer({error:'Use sua conta individual da escola.'},403);
