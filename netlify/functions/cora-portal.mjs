@@ -206,7 +206,7 @@ export default async function handler(request,context){
    if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
    return answer({students:children.map(s=>{
     const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
-    return {name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]).map(p=>({title:p[6],text:p[7],subject:p[3],date:p[8]}))};
+    return {name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]).map(p=>({title:p[6],text:p[7],subject:p[3],kind:p[5],date:p[8]||String(p[11]||'').slice(0,10)}))};
    })},200,{'Cache-Control':'no-store'});
   }catch{return answer({error:'A agenda está indisponível. Tente novamente mais tarde.'},503)}
  }
