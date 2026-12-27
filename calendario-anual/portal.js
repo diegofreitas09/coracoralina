@@ -100,7 +100,27 @@
       if(seq!==familyRequest)return;
       $('#cpFamilyForm').hidden=true;
       $('#cpFamilyStatus').textContent='Agenda escolar';
-      $('#cpFamilyResults').innerHTML=result.students.map(s=>'<section><h2>'+safe(s.name)+' · '+safe(s.className)+'</h2>'+ (s.posts.length?s.posts.map(p=>'<article><h3>'+safe(p.title)+'</h3><small>'+safe(p.subject)+' · '+safe(p.date)+'</small><p>'+safe(p.text)+'</p></article>').join(''):'<p>Nenhuma atividade publicada para este aluno.</p>')+'</section>').join('');
+      const results=$('#cpFamilyResults');
+      results.innerHTML='<nav aria-label="Serviços da escola"><a href="https://app.sae.digital/" target="_blank" rel="noopener noreferrer">AVA SAE Digital</a> · <a href="https://meu.isaac.com.br/" target="_blank" rel="noopener noreferrer">Meu Arco · Financeiro</a></nav>';
+      for(const student of result.students){
+        const section=document.createElement('section');
+        results.append(section);
+        const days=[...new Set(student.posts.map(p=>p.date||'Sem data'))].sort().reverse();
+        section.innerHTML='<h2>'+safe(student.name)+' · '+safe(student.className)+'</h2>';
+        if(!days.length){section.insertAdjacentHTML('beforeend','<p>Nenhuma atividade publicada para este aluno.</p>');continue;}
+        const label=document.createElement('label');label.textContent='Dia da agenda ';
+        const select=document.createElement('select');days.forEach(day=>select.add(new Option(day,day)));
+        label.append(select);section.append(label);
+        const content=document.createElement('div');section.append(content);
+        const display=()=>{content.innerHTML=student.posts.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p></article>').join('');};
+        select.onchange=display;display();
+        const print=document.createElement('button');print.className='cp-btn soft';print.textContent='Imprimir ou salvar o dia em PDF';section.append(print);
+        print.onclick=()=>{
+          const page=window.open('','_blank');
+          if(!page){$('#cpFamilyStatus').textContent='Permita a abertura da janela de impressão neste navegador.';return;}
+          page.opener=null;page.document.write('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Meu Cora · Agenda do dia</title><style>body{font:16px/1.5 system-ui;color:#102e51;margin:2rem}article{border-top:1px solid #ccc;break-inside:avoid}@page{margin:18mm}</style><h1>Meu Cora · Agenda do dia</h1><p>'+safe(student.name)+' · '+safe(student.className)+' · '+safe(select.value)+'</p>'+content.innerHTML+'</html>');page.document.close();page.focus();page.print();
+        };
+      }
     }catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
   };
   $('#cpFamilyReset').onclick=async()=>{
