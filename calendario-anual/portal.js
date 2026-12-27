@@ -201,6 +201,41 @@
     }
   }
  }
+
+ function openSchoolAgenda(){
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
+  dialog.innerHTML='<button type="button" class="cp-btn soft" data-close>Fechar</button><h2>Agenda das famílias</h2><p data-status role="status"></p><div data-body></div>';
+  document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
+  const status=dialog.querySelector('[data-status]'),body=dialog.querySelector('[data-body]'),managerView=role==='gestao',selectedYear=year;
+  const call=input=>api('school-agenda',input,'year='+selectedYear);
+  async function refreshAgenda(){
+   status.textContent='Carregando a agenda de '+selectedYear+'…';
+   try{
+    const result=await call();
+    status.textContent=selectedYear+' · '+(managerView?'Revisão da coordenação':'Minhas publicações');
+    body.innerHTML='';
+    if(!managerView&&result.classes.length){
+     const form=document.createElement('form');form.className='cp-auth';
+     form.innerHTML='<label>Turma<select name="className">'+result.classes.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Tipo<select name="kind"><option value="classe">Classe</option><option value="casa">Casa</option></select></label><label>Disciplina<input name="subject" maxlength="100" required></label><label>Título<input name="title" maxlength="150" required></label><label>Atividade<textarea name="text" maxlength="8000" required></textarea></label><button class="cp-btn">Enviar para aprovação</button>';
+     body.append(form);form.onsubmit=async event=>{
+      event.preventDefault();const btn=form.querySelector('button');btn.disabled=true;
+      try{await call({operation:'submit',...Object.fromEntries(new FormData(form))});await refreshAgenda();}
+      catch(e){status.textContent=e.message;btn.disabled=false;}
+     };
+    }else if(!result.classes.length){const msg=document.createElement('p');msg.textContent='Ainda não há alunos com matrícula confirmada neste ano.';body.append(msg);}
+    if(!result.posts.length){const msg=document.createElement('p');msg.textContent='Nenhuma atividade registrada.';body.append(msg);}
+    for(const post of result.posts.slice().reverse()){
+     const card=document.createElement('article');card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.className)+' · '+safe(post.subject)+' · '+safe(post.kind)+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p><small>'+safe(post.status)+' · '+post.recipients+' destinatários</small>';body.append(card);
+     if(managerView&&post.status==='enviada'){
+      const approve=document.createElement('button');approve.type='button';approve.className='cp-btn';approve.textContent='Aprovar e publicar';card.append(approve);
+      approve.onclick=async()=>{approve.disabled=true;try{await call({operation:'publish',id:post.id});await refreshAgenda();}catch(e){status.textContent=e.message;approve.disabled=false;}};
+     }
+    }
+   }catch(e){status.textContent=e.message;}
+  }
+  refreshAgenda();
+ }
  function manager(){
   clearInterval(auditRefreshTimer);auditRefreshTimer=null;
   year=Number(window.CoraYears?.activeYear)||2026;
@@ -227,7 +262,7 @@
     </div>
     <div class="cp-manager-statusline"><span class="cp-status-indicator" aria-hidden="true"></span><span id="cpPubStatus" class="cp-status" role="status">Verificando a última publicação...</span></div>
     <nav class="cp-manager-actions" aria-label="Ações da Gestão">
-      <button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
+      <button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
       <button id="cpTogglePanel" class="cp-btn cp-manager-secondary" type="button">${adminIcon('bell')}<span>Publicações e alertas</span></button>
       <button id="cpPublishNow" class="cp-btn cp-manager-publish" type="button">${adminIcon('send')}<span>Publicar para equipe</span></button>
     </nav>
@@ -472,7 +507,7 @@
   });
   $('#cpManualManager').onclick=()=>window.CoraManual?.open();
   $('#cpTogglePanel').onclick=()=>$('#cpManagerPanel').classList.toggle('cp-hidden');
-  $('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
+  $('#cpAgendaManager').onclick=openSchoolAgenda;$('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
   $('#cpDefaultLead').onchange=()=>{leadDays=Number($('#cpDefaultLead').value)||3;localStorage.setItem('cora_default_lead_days_'+year,String(leadDays))};
   const addNoticeBtn=$('#cpAddNotice'),saveFeedback=$('#cpNoticeSaveFeedback');
   function setNoticeState(state=''){
@@ -763,7 +798,7 @@
    </div>
    <div class="cp-head-bottom">
      <label class="cp-year-label">Ano letivo <select id="cpTeamYear" aria-label="Selecionar ano letivo">${availableYears.map(y=>`<option value="${y}" ${year===y?'selected':''}>${y}</option>`).join('')}</select></label>
-     <div class="cp-head-bottom-actions">
+     <div class="cp-head-bottom-actions"><button id="cpTeamAgenda" type="button" class="cp-btn soft">Agenda das famílias</button>
        <button class="cp-btn soft cp-alert-button" type="button" id="cpEnableAlerts" title="Ativar notificações mesmo com o aplicativo fechado">${cpTeamIcon('alerts')}<span class="cp-alert-label">Ativar notificações</span></button>
        <button class="cp-btn cp-install-app" type="button" id="cpInstallApp" title="Instalar ou atualizar a Agenda Cora neste dispositivo">${cpTeamIcon('download')}<span>${isHomeScreenApp()?'Atualizar aplicativo':'Instalar aplicativo'}</span></button>
      </div>
@@ -812,7 +847,7 @@
   $('#cpWelcomeEnablePush')?.addEventListener('click',enableLocalNotifications);
   $('#cpWelcomeInstallIOS')?.addEventListener('click',showAppInstallGuide);
  }
- async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;$('#cpTeamLogo').src=logo();$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
+ async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
  async function refresh(){try{const [result,identity]=await Promise.all([api('state',undefined,'year='+year),api('delivery-profile',undefined,'year='+year).catch(()=>({identified:false,statuses:{}}))]);teacherProfile=identity.identified?identity:null;availableYears=Array.isArray(result.availableYears)?result.availableYears:[2026];data=result.publication;
     const newNoticeIds=new Set(activeNotices().map(n=>String(n.id)));
     const knownIds=seenPublicationIds.get(year);
