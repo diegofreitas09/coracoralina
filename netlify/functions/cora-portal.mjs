@@ -1,4 +1,4 @@
-import {readFamilyAgendaRows} from './lib/cora-google-sheets-mirror.mjs';
+import {readFamilyAgendaRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
@@ -250,6 +250,41 @@ export default async function handler(request,context){
  if(action==='logout'&&request.method==='POST')return answer({ok:true},200,{'set-cookie':`${COOKIE}=; Max-Age=0; ${baseCookie}`});
  if(!role)return answer({error:'Sessão expirada. Faça login.'},401);
 
+
+ if(action==='school-agenda'){
+  const manager=role==='gestao';
+  if(!manager&&(!member||member.profile!=='Professor'&&member.profile!=='Coordenação'))return answer({error:'Use sua conta individual da escola.'},403);
+  const year=Number(url.searchParams.get('year'));
+  if(!Number.isInteger(year)||year<2026||year>2100)return answer({error:'Ano inválido.'},400);
+  try{
+   const [students,,recipients,posts]=await readFamilyAgendaRows();
+   const own=posts.filter(p=>p[1]===String(year)&&(manager||p[4]===member.id));
+   const eligible=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
+   const classes=[...new Set(eligible.map(s=>s[5]).filter(Boolean))].sort();
+   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],status:p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
+   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
+   const input=await request.json();
+   if(input.operation==='submit'&&!manager){
+    const clean=(v,n)=>typeof v==='string'&&v.trim().length<=n?v.trim():'';
+    const title=clean(input.title,150),body=clean(input.text,8000),subject=clean(input.subject,100),kind=input.kind;
+    if(!title||!body||!subject||!classes.includes(input.className)||!['classe','casa'].includes(kind))return answer({error:'Confira turma, tipo, disciplina, título e texto.'},400);
+    await appendFamilyActivity([crypto.randomUUID(),year,input.className,subject,member.id,kind,title,body,'','enviada','','']);
+    return answer({ok:true});
+   }
+   if(input.operation==='publish'&&manager){
+    const index=posts.findIndex(p=>p[0]===input.id&&p[1]===String(year));
+    if(index<0)return answer({error:'Atividade não encontrada.'},404);
+    const post=posts[index];if(post[9]==='publicada')return answer({ok:true});
+    if(post[9]!=='enviada')return answer({error:'Atividade fora da fila de aprovação.'},409);
+    const ids=[...new Set(eligible.filter(s=>s[5]===post[2]).map(s=>s[0]))];
+    if(!ids.length)return answer({error:'Confirme os alunos desta turma antes de publicar.'},409);
+    const stamp=new Date().toISOString();
+    await publishFamilyActivity(index+2,ids.map(id=>[post[0],'agenda',id,post[2],stamp]),stamp);
+    return answer({ok:true});
+   }
+   return answer({error:'Operação não autorizada.'},403);
+  }catch{return answer({error:'Não foi possível acessar a base da Agenda. Confira a conexão do Drive.'},503)}
+ }
  if(action==='horarios-2027'&&(request.method==='GET'||request.method==='POST')){
   try{const result=await horariosAction({role,member,request});return answer(result,result.status||200)}
   catch(error){console.error('Falha nos horários 2027',error.message);return answer({error:'Não foi possível carregar os horários. Contate a Gestão.'},503)}
