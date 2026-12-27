@@ -105,16 +105,35 @@
       for(const student of result.students){
         const section=document.createElement('section');
         results.append(section);
-        const days=[...new Set(student.posts.map(p=>p.date||'Sem data'))].sort().reverse();
+        const activities=student.posts.filter(p=>['classe','casa'].includes(p.kind));
+        const days=[...new Set(activities.map(p=>p.date||'Sem data'))].sort().reverse();
         section.innerHTML='<h2>'+safe(student.name)+' · '+safe(student.className)+'</h2>';
+        const track=(event,item)=>api('family-event',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,event,item}).catch(()=>{if(seq===familyRequest)$('#cpFamilyStatus').textContent='Não foi possível registrar esta ação. Atualize o acesso para continuar o acompanhamento.';});
+        for(const [kind,label] of [['aviso','Avisos'],['roteiro','Roteiros'],['lembrete','Lembretes']]){
+         const items=student.posts.filter(p=>p.kind===kind);
+         if(!items.length)continue;
+         const heading=document.createElement('h3');heading.textContent=label;section.append(heading);
+         for(const item of items){
+          const details=document.createElement('details'),summary=document.createElement('summary'),text=document.createElement('p');
+          summary.textContent=item.title;text.textContent=item.text;text.style.whiteSpace='pre-wrap';details.append(summary,text);
+          details.ontoggle=()=>{if(details.open)void track({aviso:'aviso_lido',roteiro:'roteiro_aberto',lembrete:'lembrete_aberto'}[kind],item.id);};
+          if(kind==='roteiro'){
+           const download=document.createElement('button');download.type='button';download.textContent='Baixar roteiro (.txt)';
+           download.onclick=()=>{const url=URL.createObjectURL(new Blob([item.title+'\n\n'+item.text],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='roteiro.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);void track('roteiro_download_solicitado',item.id);};details.append(download);
+          }
+          section.append(details);
+         }
+        }
         if(!days.length){section.insertAdjacentHTML('beforeend','<p>Nenhuma atividade publicada para este aluno.</p>');continue;}
-        const label=document.createElement('label');label.textContent='Dia da agenda ';
+        const label=document.createElement('label');label.textContent='Dia das atividades ';
         const select=document.createElement('select');days.forEach(day=>select.add(new Option(day,day)));
         label.append(select);section.append(label);
         const content=document.createElement('div');section.append(content);
-        const display=()=>{content.innerHTML=student.posts.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');};
-        select.onchange=display;display();
-        const print=document.createElement('button');print.className='cp-btn soft';print.textContent='Imprimir ou salvar o dia em PDF';section.append(print);
+        const display=()=>{content.innerHTML=activities.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');};
+        const open=document.createElement('button');open.type='button';open.className='cp-btn';open.textContent='Abrir atividades do dia';section.insertBefore(open,content);
+        open.onclick=()=>{display();print.hidden=false;void track('atividades',select.value);};
+        select.onchange=()=>{content.replaceChildren();print.hidden=true;};
+        const print=document.createElement('button');print.className='cp-btn soft';print.hidden=true;print.textContent='Imprimir ou salvar o dia em PDF';section.append(print);
         print.onclick=()=>{
           const page=window.open('','_blank');
           if(!page){$('#cpFamilyStatus').textContent='Permita a abertura da janela de impressão neste navegador.';return;}
@@ -222,6 +241,52 @@
   }
  }
 
+
+ async function openFamilyManagement(){
+  const dialog=document.createElement('dialog');dialog.style.cssText='width:min(94vw,58rem);max-height:86vh;overflow:auto;padding:24px;border:1px solid #acc1d3;border-radius:16px';
+  dialog.innerHTML='<button class="cp-btn soft" data-close>Fechar</button><h2>Família · acompanhamento</h2><p role="status"></p><div data-content></div>';
+  document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
+  const state=dialog.querySelector('[role=status]'),area=dialog.querySelector('[data-content]'),selectedYear=year;
+  const call=input=>api('family-management',input,'year='+selectedYear);
+  const names={login:'Entrada na plataforma',atividades:'Abertura das atividades do dia',aviso_lido:'Aviso aberto',roteiro_aberto:'Roteiro visualizado',roteiro_download_solicitado:'Download solicitado',lembrete_aberto:'Lembrete aberto'};
+  const time=v=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'medium'}).format(new Date(v));
+  async function load(){
+   state.textContent='Consultando os registros…';
+   try{
+    const data=await call();state.textContent=selectedYear+' · Horário de Fortaleza';area.replaceChildren();
+    if(!data.students.length){area.textContent='Nenhum aluno cadastrado na aba Alunos para este ano. Os registros em conferência ficam na importação.';return;}
+    const classNames=[...new Set(data.students.map(s=>s.className))].sort();
+    area.innerHTML='<details><summary>Publicar para a família</summary><form class="cp-auth"><label>Tipo<select name="kind"><option value="aviso">Aviso</option><option value="roteiro">Roteiro em texto</option><option value="lembrete">Lembrete</option></select></label><label>Turma<select name="className">'+classNames.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Título<input name="title" required maxlength="150"></label><label>Conteúdo<textarea name="text" required maxlength="8000"></textarea></label><button class="cp-btn">Publicar para a turma</button></form></details><label>Turma <select data-class></select></label> <label>Aluno <select data-student></select></label><section data-report></section>';
+    const form=area.querySelector('form');form.onsubmit=async e=>{e.preventDefault();form.querySelector('button').disabled=true;try{await call(Object.fromEntries(new FormData(form)));await load();state.textContent='Publicado para a turma.';}catch(err){state.textContent=err.message;form.querySelector('button').disabled=false;}};
+    const cls=area.querySelector('[data-class]'),sel=area.querySelector('[data-student]'),report=area.querySelector('[data-report]');
+    classNames.forEach(c=>cls.add(new Option(c,c)));
+    function draw(){
+     const student=data.students.find(s=>s.id===sel.value);if(!student)return;
+     const events=data.events.filter(e=>e.student===student.id&&Number.isFinite(Date.parse(e.time))).sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
+     const own=events.filter(e=>e.profile==='Aluno'),logins=own.filter(e=>e.event==='login'),views=own.filter(e=>['atividades','aviso_lido','roteiro_aberto','lembrete_aberto'].includes(e.event));
+     const audience=data.posts.filter(p=>p.audience.includes(student.id));
+     report.innerHTML='<h3>'+safe(student.name)+'</h3><p>'+safe(student.email)+' · '+safe(student.status)+'</p><p>Responsáveis: '+(student.contacts.map(c=>safe(c.email)+' ('+safe(c.status)+')').join(', ')||'Sem vínculo cadastrado')+'</p><p>Último login do aluno: '+(logins[0]?time(logins[0].time):'sem registro')+' · Total: '+logins.length+'</p><p>Última visualização do aluno: '+(views[0]?time(views[0].time):'sem registro')+'</p><h4>Atividades por dia</h4>';
+     const days=new Set([...audience.filter(p=>['aula','classe','casa'].includes(p.kind)).map(p=>p.date),...events.filter(e=>e.event==='atividades').map(e=>e.item)]);
+     for(const day of [...days].sort().reverse()){const list=events.filter(e=>e.event==='atividades'&&e.item===day);report.insertAdjacentHTML('beforeend','<p>'+safe(day)+' · Aluno: '+list.filter(e=>e.profile==='Aluno').length+' · Responsável: '+list.filter(e=>e.profile==='Responsável').length+'</p>');}
+     report.insertAdjacentHTML('beforeend','<h4>Publicações destinadas ao aluno</h4>');
+     for(const post of audience){
+      const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=post.title+' · '+post.kind;details.append(summary);
+      const text=document.createElement('p');text.textContent=[post.text,post.home].filter(Boolean).join(' / ');details.append(text);
+      if(['aviso','roteiro','lembrete'].includes(post.kind))for(const profile of ['Aluno','Responsável']){
+       const list=events.filter(e=>e.item===post.id&&e.profile===profile);
+       const line=document.createElement('p');line.textContent=profile+' · '+(list.length?list.map(e=>(names[e.event]||e.event)+' '+time(e.time)).join(' | '):'Sem abertura registrada');details.append(line);
+      }
+      report.append(details);
+     }
+     report.insertAdjacentHTML('beforeend','<h4>Histórico de acessos</h4>');
+     for(const e of events){const item=data.posts.find(p=>p.id===e.item);const line=document.createElement('p');line.textContent=time(e.time)+' · '+e.profile+' · '+(e.profile==='Aluno'?student.email:student.contacts.find(c=>c.id===e.user)?.email||e.user)+' · '+(names[e.event]||e.event)+' '+(item?.title||e.item||'');report.append(line);}
+     if(!events.length)report.insertAdjacentHTML('beforeend','<p>Nenhum acesso registrado neste ano.</p>');
+    }
+    cls.onchange=()=>{sel.replaceChildren();data.students.filter(s=>s.className===cls.value).sort((a,b)=>a.name.localeCompare(b.name)).forEach(s=>sel.add(new Option(s.name,s.id)));draw();};
+    sel.onchange=draw;cls.onchange();
+   }catch(e){state.textContent=e.message;}
+  }await load();
+ }
  function openSchoolAgenda(){
   const dialog=document.createElement('dialog');
   dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
@@ -313,7 +378,7 @@
     </div>
     <div class="cp-manager-statusline"><span class="cp-status-indicator" aria-hidden="true"></span><span id="cpPubStatus" class="cp-status" role="status">Verificando a última publicação...</span></div>
     <nav class="cp-manager-actions" aria-label="Ações da Gestão">
-      <button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
+      <button id="cpFamilyManagement" class="cp-btn cp-manager-secondary" type="button">Família · acompanhamento</button><button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
       <button id="cpTogglePanel" class="cp-btn cp-manager-secondary" type="button">${adminIcon('bell')}<span>Publicações e alertas</span></button>
       <button id="cpPublishNow" class="cp-btn cp-manager-publish" type="button">${adminIcon('send')}<span>Publicar para equipe</span></button>
     </nav>
@@ -558,7 +623,7 @@
   });
   $('#cpManualManager').onclick=()=>window.CoraManual?.open();
   $('#cpTogglePanel').onclick=()=>$('#cpManagerPanel').classList.toggle('cp-hidden');
-  $('#cpAgendaManager').onclick=openSchoolAgenda;$('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
+  $('#cpFamilyManagement').onclick=openFamilyManagement;$('#cpAgendaManager').onclick=openSchoolAgenda;$('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
   $('#cpDefaultLead').onchange=()=>{leadDays=Number($('#cpDefaultLead').value)||3;localStorage.setItem('cora_default_lead_days_'+year,String(leadDays))};
   const addNoticeBtn=$('#cpAddNotice'),saveFeedback=$('#cpNoticeSaveFeedback');
   function setNoticeState(state=''){
