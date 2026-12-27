@@ -270,6 +270,7 @@ export default async function handler(request,context){
 
  if(action==='family-management'){
   if(role!=='gestao')return answer({error:'Área restrita à Gestão.'},403);
+  if(!process.env.CORA_GOOGLE_SERVICE_ACCOUNT_JSON?.trim())return answer({error:"A integração com o Google Sheets ainda não foi configurada no servidor do Meu Cora. Configure CORA_GOOGLE_SERVICE_ACCOUNT_JSON no Netlify e conceda à conta de serviço acesso de edição à planilha da Agenda."},503);
   try{
    const [students,links,recipients,posts]=await readFamilyAgendaRows();
    const year=url.searchParams.get('year');
@@ -291,6 +292,7 @@ export default async function handler(request,context){
  if(action==='school-agenda'){
   const manager=role==='gestao';
   if(!manager&&(!member||member.profile!=='Professor'&&member.profile!=='Coordenação'))return answer({error:'Use sua conta individual da escola.'},403);
+  if(!process.env.CORA_GOOGLE_SERVICE_ACCOUNT_JSON?.trim())return answer({error:manager?"A integração com o Google Sheets ainda não foi configurada no servidor do Meu Cora. Configure CORA_GOOGLE_SERVICE_ACCOUNT_JSON no Netlify e conceda à conta de serviço acesso de edição à planilha da Agenda.":'A conexão da escola com a Agenda está pendente. A coordenação pode verificar a configuração na Gestão.'},503);
   const year=Number(url.searchParams.get('year'));
   if(!Number.isInteger(year)||year<2026||year>2100)return answer({error:'Ano inválido.'},400);
   try{
