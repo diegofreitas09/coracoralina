@@ -112,7 +112,7 @@
         const select=document.createElement('select');days.forEach(day=>select.add(new Option(day,day)));
         label.append(select);section.append(label);
         const content=document.createElement('div');section.append(content);
-        const display=()=>{content.innerHTML=student.posts.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p></article>').join('');};
+        const display=()=>{content.innerHTML=student.posts.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');};
         select.onchange=display;display();
         const print=document.createElement('button');print.className='cp-btn soft';print.textContent='Imprimir ou salvar o dia em PDF';section.append(print);
         print.onclick=()=>{
@@ -235,18 +235,49 @@
     const result=await call();
     status.textContent=selectedYear+' · '+(managerView?'Revisão da coordenação':'Minhas publicações');
     body.innerHTML='';
-    if(!managerView&&result.classes.length){
-     const form=document.createElement('form');form.className='cp-auth';
-     form.innerHTML='<label>Turma<select name="className">'+result.classes.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Tipo<select name="kind"><option value="classe">Classe</option><option value="casa">Casa</option></select></label><label>Disciplina<input name="subject" maxlength="100" required></label><label>Título<input name="title" maxlength="150" required></label><label>Atividade<textarea name="text" maxlength="8000" required></textarea></label><button class="cp-btn">Enviar para aprovação</button>';
-     body.append(form);form.onsubmit=async event=>{
-      event.preventDefault();const btn=form.querySelector('button');btn.disabled=true;
-      try{await call({operation:'submit',...Object.fromEntries(new FormData(form))});await refreshAgenda();}
+    const chosen=new Map();
+    const dateNow=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Fortaleza'}).format(new Date());
+    function editor(post=null,batch=false){
+     body.querySelector('.mc-lesson-form')?.remove();
+     const form=document.createElement('form');form.className='cp-auth mc-lesson-form';
+     const field=(label,name,type,value='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(value)+'" '+attrs+'></label>';
+     form.innerHTML='<h3>'+(batch?'Reagendar aulas':post?'Editar aula':'Nova aula')+'</h3>'+
+      field('Data da aula','date','date',post?.date||dateNow,'required')+
+      (batch?'':'<label>Turma<select name="className">'+result.classes.map(c=>'<option '+(post?.className===c?'selected':'')+'>'+safe(c)+'</option>').join('')+'</select></label>'+
+       field('Disciplina','subject','text',post?.subject,'maxlength="100" required')+
+       field('Título da aula','title','text',post?.title,'maxlength="150" required')+
+       '<fieldset><legend>Horários da aula</legend>'+Array.from({length:10},(_,i)=>'<label style="display:inline-flex;gap:4px;margin:6px"><input type="checkbox" name="period" value="'+(i+1)+'" '+((post?.periods||'').split(',').includes(String(i+1))?'checked':'')+'>'+ (i+1)+'ª</label>').join('')+'</fieldset>'+
+       '<label>Atividade de classe<textarea name="text" maxlength="8000">'+safe(post?.text||'')+'</textarea></label>'+field('Link de classe ou arquivo no Drive','classUrl','url',post?.classUrl)+
+       '<label>Atividade de casa<textarea name="home" maxlength="8000">'+safe(post?.home||'')+'</textarea></label>'+field('Link de casa ou arquivo no Drive','homeUrl','url',post?.homeUrl))+
+      '<label>Liberação para a família<select name="mode"><option value="now">Assim que aprovada</option><option value="later">Agendar data e hora</option></select></label>'+field('Data e hora · Fortaleza','release','datetime-local',post?.release?.slice(0,16))+
+      '<button class="cp-btn">'+(batch?'Confirmar reagendamento':post?'Salvar e enviar para revisão':'Enviar aula')+'</button>';
+     body.prepend(form);const mode=form.elements.mode,release=form.elements.release;
+     mode.value=post?.release?'later':'now';
+     const toggle=()=>{release.required=mode.value==='later';release.parentElement.hidden=!release.required;};mode.onchange=toggle;toggle();
+     form.onsubmit=async event=>{event.preventDefault();const fields=new FormData(form),items=batch?[...chosen.values()]:post?[{id:post.id,revision:post.revision}]:[];
+      if(batch&&!items.length){status.textContent='Marque as aulas que deseja reagendar.';return;}
+      const periods=fields.getAll('period').join(',');
+      if(!batch&&!periods){status.textContent='Marque pelo menos um horário de aula.';return;}
+      const btn=form.querySelector('button');btn.disabled=true;
+      try{await call({...Object.fromEntries(fields),periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':'lesson',items});await refreshAgenda();}
       catch(e){status.textContent=e.message;btn.disabled=false;}
      };
+     form.scrollIntoView({block:'nearest'});form.elements.date.focus();
+    }
+    const button=(parent,label,fn)=>{const btn=document.createElement('button');btn.type='button';btn.className='cp-btn soft';btn.textContent=label;btn.onclick=fn;parent.append(btn);};
+    if(!managerView&&result.classes.length){
+     button(body,'Nova aula',()=>editor());
+     button(body,'Reagendar selecionadas',()=>{if(chosen.size)editor(null,true);else status.textContent='Selecione ao menos uma aula.';});
     }else if(!result.classes.length){const msg=document.createElement('p');msg.textContent='Ainda não há alunos com matrícula confirmada neste ano.';body.append(msg);}
-    if(!result.posts.length){const msg=document.createElement('p');msg.textContent='Nenhuma atividade registrada.';body.append(msg);}
+    if(!result.posts.length){const msg=document.createElement('p');msg.textContent='Nenhuma aula registrada.';body.append(msg);}
     for(const post of result.posts.slice().reverse()){
-     const card=document.createElement('article');card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.className)+' · '+safe(post.subject)+' · '+safe(post.kind)+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p><small>'+safe(post.status)+' · '+post.recipients+' destinatários</small>';body.append(card);
+     const card=document.createElement('article');body.append(card);
+     card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.date||'')+' · '+safe(post.className)+' · '+safe(post.subject)+(post.periods?' · Horários: '+safe(post.periods):'')+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p>'+(post.home?'<p>Casa: '+safe(post.home)+'</p>':'')+'<small>'+safe(post.status==='enviada'?'Aguardando aprovação':post.status==='publicada'?'Aula publicada':post.status)+' · '+post.recipients+' destinatários</small>';
+     for(const [label,url] of [['Material de classe',post.classUrl],['Material de casa',post.homeUrl]])if(/^https:\/\//i.test(url||'')){const link=document.createElement('a');link.href=url;link.textContent=label;link.target='_blank';link.rel='noopener noreferrer';card.append(' ',link);}
+     if(!managerView&&post.kind==='aula'){
+      const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Selecionar '+post.title);card.prepend(check);check.onchange=()=>{if(check.checked)chosen.set(post.id,{id:post.id,revision:post.revision});else chosen.delete(post.id);};
+      const menu=document.createElement('details');menu.innerHTML='<summary aria-label="Opções da aula">•••</summary>';card.append(menu);button(menu,'Editar aula',()=>editor(post));button(menu,'Reagendar aula',()=>{chosen.clear();for(const box of body.querySelectorAll('article input[type=checkbox]'))box.checked=false;check.checked=true;chosen.set(post.id,{id:post.id,revision:post.revision});editor(post,true);});
+     }
      if(managerView&&post.status==='enviada'){
       const approve=document.createElement('button');approve.type='button';approve.className='cp-btn';approve.textContent='Aprovar e publicar';card.append(approve);
       approve.onclick=async()=>{approve.disabled=true;try{await call({operation:'publish',id:post.id});await refreshAgenda();}catch(e){status.textContent=e.message;approve.disabled=false;}};
