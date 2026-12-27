@@ -95,7 +95,7 @@ export async function syncEmployeesToSheets(members){
 }
 
 export async function readFamilyAgendaRows(){
- const ranges=['Alunos!A2:H',"'Vínculos familiares'!A2:D",'Destinatários!A2:E','Agendas!A2:L'];
+ const ranges=['Alunos!A2:H',"'Vínculos familiares'!A2:D",'Destinatários!A2:E','Agendas!A2:S'];
  const query=new URLSearchParams();
  for(const range of ranges)query.append('ranges',range);
  const result=await sheetsCall(await oauthToken(),base('1CAAoGA3fPO3YzOXGoZk4HjMU1sJlBMFhvz0PiZCDZLA')+'/values:batchGet?'+query);
@@ -113,4 +113,8 @@ export async function appendFamilyActivity(row){
 export async function publishFamilyActivity(rowNumber,recipients,stamp){
  const status={updateCells:{start:{sheetId:1,rowIndex:rowNumber-1,columnIndex:9},rows:[textRow(['publicada','Gestão',stamp])],fields:'userEnteredValue'}};
  await familyBatch([{appendCells:{sheetId:8,rows:recipients.map(textRow),fields:'userEnteredValue'}},status]);
+}
+
+export async function updateLessonRows(changes){
+ await familyBatch(changes.map(({index,row})=>({updateCells:{start:{sheetId:1,rowIndex:index+1,columnIndex:0},rows:[textRow(row)],fields:'userEnteredValue'}})));
 }
