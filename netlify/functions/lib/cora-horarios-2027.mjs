@@ -42,7 +42,7 @@ function defaultMember(g,members){
  const matches=members.filter(m=>norm(m.name)===n||norm(m.name).startsWith(n+' '));
  return matches.length===1?matches[0]:null;
 }
-export async function horariosAction({role,member,request}){
+export async function horariosAction({role,member,request,publishedOnly=false}){
  const data=base(), db=store();
  const saved=await db.get('state',{type:'json',consistency:'strong'})||{published:{},draft:null,updatedAt:null};
  const members=await listScheduleMembers();
@@ -68,7 +68,7 @@ export async function horariosAction({role,member,request}){
   }else return {error:'Ação inválida.',status:400};
   await db.setJSON('state',saved);
  }else if(request.method!=='GET')return {error:'Método inválido.',status:405};
- const editing=role==='gestao', overrides={...(editing?(saved.draft||saved.published||{}):(saved.published||{}))};
+ const editing=role==='gestao'&&!publishedOnly, overrides={...(editing?(saved.draft||saved.published||{}):(saved.published||{}))};
  // Corrige vínculos antigos com a grafia incorreta apenas em Projeto de Vida.
  const oldId=overrides['docente:eloane'];
  const oldMember=members.find(m=>m.id===oldId);
@@ -78,7 +78,7 @@ export async function horariosAction({role,member,request}){
   const assigned=explicit?members.find(m=>m.id===overrides[g.key])||null:defaultMember(g,members);
   const name=assigned?.name||(explicit?'':g.name);
   const lessons=data.lessons.filter(l=>l.groupKey===g.key);
-  return {key:g.key,name,vacancy:g.vacancy,assignedId:editing?(assigned?.id||null):undefined,
+  return {key:g.key,name,vacancy:g.vacancy,assignedId:editing||publishedOnly?(assigned?.id||null):undefined,
    subjects:[...new Set(lessons.map(l=>l.subject))],classes:[...new Set(lessons.map(l=>data.classes[l.classId]))]};
  });
  const personalKeys=member?groups.filter(g=>{
