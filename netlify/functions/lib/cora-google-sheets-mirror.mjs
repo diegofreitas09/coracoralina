@@ -118,3 +118,14 @@ export async function publishFamilyActivity(rowNumber,recipients,stamp){
 export async function updateLessonRows(changes){
  await familyBatch(changes.map(({index,row})=>({updateCells:{start:{sheetId:1,rowIndex:index+1,columnIndex:0},rows:[textRow(row)],fields:'userEnteredValue'}})));
 }
+
+export async function familyAccessRows(){
+ const data=await sheetsCall(await oauthToken(),base(familyBook)+'/values/'+encodeURIComponent('Acessos!A2:I'));
+ return data.values||[];
+}
+export async function recordFamilyEvents(rows){
+ if(rows.length)await familyBatch([{appendCells:{sheetId:9,rows:rows.map(textRow),fields:'userEnteredValue'}}]);
+}
+export async function publishFamilyItem(row,audience){
+ await familyBatch([{appendCells:{sheetId:1,rows:[textRow(row)],fields:'userEnteredValue'}},{appendCells:{sheetId:8,rows:audience.map(textRow),fields:'userEnteredValue'}}]);
+}
