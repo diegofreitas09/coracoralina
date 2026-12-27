@@ -101,3 +101,16 @@ export async function readFamilyAgendaRows(){
  const result=await sheetsCall(await oauthToken(),base('1CAAoGA3fPO3YzOXGoZk4HjMU1sJlBMFhvz0PiZCDZLA')+'/values:batchGet?'+query);
  return result.valueRanges.map(range=>range.values||[]);
 }
+
+const familyBook='1CAAoGA3fPO3YzOXGoZk4HjMU1sJlBMFhvz0PiZCDZLA';
+const textRow=values=>({values:values.map(v=>({userEnteredValue:{stringValue:String(v??'')}}))});
+async function familyBatch(requests){
+ return sheetsCall(await oauthToken(),base(familyBook)+':batchUpdate',{method:'POST',body:JSON.stringify({requests})});
+}
+export async function appendFamilyActivity(row){
+ await familyBatch([{appendCells:{sheetId:1,rows:[textRow(row)],fields:'userEnteredValue'}}]);
+}
+export async function publishFamilyActivity(rowNumber,recipients,stamp){
+ const status={updateCells:{start:{sheetId:1,rowIndex:rowNumber-1,columnIndex:9},rows:[textRow(['publicada','Gestão',stamp])],fields:'userEnteredValue'}};
+ await familyBatch([{appendCells:{sheetId:8,rows:recipients.map(textRow),fields:'userEnteredValue'}},status]);
+}
