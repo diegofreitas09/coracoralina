@@ -1,4 +1,4 @@
-import {readFamilyAgendaRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
+import {readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
@@ -206,7 +206,10 @@ export default async function handler(request,context){
    if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
    return answer({students:children.map(s=>{
     const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
-    return {name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]).map(p=>({title:p[6],text:p[7],subject:p[3],kind:p[5],date:p[8]||String(p[11]||'').slice(0,10)}))};
+    return {name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
+      const base={title:p[6],periods:p[12]||'',subject:p[3],date:p[8]||String(p[11]).slice(0,10)};
+      return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15]},{...base,kind:'casa',text:p[13],url:p[16]}].filter(item=>item.text||item.url):[{...base,kind:p[5],text:p[7]}];
+    })};
    })},200,{'Cache-Control':'no-store'});
   }catch{return answer({error:'A agenda está indisponível. Tente novamente mais tarde.'},503)}
  }
@@ -261,9 +264,39 @@ export default async function handler(request,context){
    const own=posts.filter(p=>p[1]===String(year)&&(manager||p[4]===member.id));
    const eligible=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
    const classes=[...new Set(eligible.map(s=>s[5]).filter(Boolean))].sort();
-   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],status:p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
+   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json();
+   if(['lesson','reschedule'].includes(input.operation)&&!manager){
+    const stamp=new Date().toISOString(), date=String(input.date||''), release=String(input.release||'');
+    const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+    if(!validDate(date)||Number(date.slice(0,4))!==year)return answer({error:'Selecione uma data do ano letivo aberto.'},400);
+    if(release&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}-03:00$/.test(release)||!validDate(release.slice(0,10))||!Number.isFinite(Date.parse(release))))return answer({error:'Horário de liberação inválido.'},400);
+    const selected=input.items||[];
+    if(!Array.isArray(selected)||selected.length>120||new Set(selected.map(x=>x.id)).size!==selected.length)return answer({error:'Seleção inválida.'},400);
+    const changes=[];
+    for(const item of selected){
+     const index=posts.findIndex(p=>p[0]===item.id&&p[1]===String(year)&&p[4]===member.id&&p[5]==='aula');
+     if(index<0)return answer({error:'Aula indisponível.'},403);
+     if(posts[index][17]!==item.revision)return answer({error:'A aula foi alterada. Atualize o painel.'},409);
+     const row=Array.from({length:19},(_,i)=>posts[index][i]||'');
+     row[8]=date;row[14]=release;row[17]=stamp;
+     changes.push({index,row});
+    }
+    if(input.operation==='reschedule'){
+     if(!changes.length)return answer({error:'Selecione as aulas.'},400);
+     await updateLessonRows(changes);return answer({ok:true});
+    }
+    const clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():'';
+    const validLink=v=>!v||typeof v==='string'&&v.length<=2048&&/^https:\/\//i.test(v);
+    const subject=clean(input.subject,100),title=clean(input.title,150),lesson=clean(input.text,8000),home=clean(input.home,8000);
+    if(changes.length>1||!classes.includes(input.className)||!subject||!title||!/^\d{1,2}(,\d{1,2})*$/.test(input.periods)||!validLink(input.classUrl)||!validLink(input.homeUrl)||!(lesson||home||input.classUrl||input.homeUrl))return answer({error:'Confira os horários, a turma e as atividades.'},400);
+    const previous=changes[0]?.row;
+    if(previous&&input.className!==previous[2])return answer({error:'Crie uma nova aula para mudar de turma.'},400);
+    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,'enviada','','',input.periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp];
+    if(previous)await updateLessonRows([{index:changes[0].index,row}]);else await appendFamilyActivity(row);
+    return answer({ok:true});
+   }
    if(input.operation==='submit'&&!manager){
     const clean=(v,n)=>typeof v==='string'&&v.trim().length<=n?v.trim():'';
     const title=clean(input.title,150),body=clean(input.text,8000),subject=clean(input.subject,100),kind=input.kind;
