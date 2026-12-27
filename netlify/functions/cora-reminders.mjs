@@ -1,3 +1,6 @@
+import {readFamilyAgendaRows} from './lib/cora-google-sheets-mirror.mjs';
+import {horariosAction} from './lib/cora-horarios-2027.mjs';
+import {listEmployees} from './lib/cora-team-auth.mjs';
 /* Netlify Scheduled Function — avisos futuros e lembretes por antecedência.
  * Executa a cada 30 min (UTC), sem acesso público por URL. */
 import {getStore} from '@netlify/blobs';
@@ -44,6 +47,42 @@ async function publishHorariosNotice(store,day){
  }
  await store.setJSON(marker,{at:new Date().toISOString(),id:notice.id},{onlyIfNew:true});
 }
+
+const agendaNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+async function remindMissingLessons(day,data){
+ const weekday=new Date(day+'T12:00:00Z').getUTCDay()-1;
+ if(weekday<0||weekday>4||day<'2027-01-19')return;
+ const events=(data.events||[]).filter(e=>e.date===day);
+ if(events.some(e=>/feriado|recesso|sem aula|não letivo|férias/i.test([e.type,e.title].join(' '))))return;
+ const [students,,,posts]=await readFamilyAgendaRows();
+ const classes=new Set(students.filter(s=>s[4]==='2027'&&['ativo','confirmado'].includes(String(s[7]).toLowerCase())).map(s=>agendaNorm(s[5])));
+ if(!classes.size)return;
+ const schedule=await horariosAction({role:'gestao',publishedOnly:true,request:{method:'GET'}});
+ const roster=(await listEmployees()).members||[];
+ const coordinators=roster.filter(m=>m.profile==='Coordenação'&&m.status==='Ativo').map(m=>m.id);
+ const byTeacher=new Map();
+ for(const lesson of schedule.lessons.filter(l=>l.day===weekday&&l.start<720)){
+  const group=schedule.groups.find(g=>g.key===lesson.groupKey),name=schedule.classes[lesson.classId];
+  if(!group?.assignedId||!classes.has(agendaNorm(name)))continue;
+  const periods=[...new Set(schedule.lessons.filter(l=>l.day===weekday&&l.classId===lesson.classId&&l.start<720).map(l=>l.start))].sort((x,y)=>x-y);
+  const period=String(periods.indexOf(lesson.start)+1);
+  if(posts.some(p=>p[4]===group.assignedId&&p[8]===day&&agendaNorm(p[2])===agendaNorm(name)&&agendaNorm(p[3])===agendaNorm(lesson.subject)&&String(p[12]||'').split(',').includes(period)))continue;
+  if(!byTeacher.has(group.assignedId))byTeacher.set(group.assignedId,[]);
+  byTeacher.get(group.assignedId).push(name+' · '+lesson.subject+' · '+period+'ª');
+ }
+ const audit=getStore('cora-agenda-pendencias');
+ for(const [teacher,lessons] of byTeacher){
+  const key=day+'-'+teacher;
+  await audit.setJSON(key,{day,teacher,lessons,deadline:'07:10',checkedAt:new Date().toISOString()});
+  for(const id of new Set([teacher,...coordinators])){
+   const tag=deliveryId('agenda-pendente',2027,key,id);
+   if(await hasDelivered(tag))continue;
+   const stats=await dispatchPush({id:tag,tag,year:2027,kind:'reminder',title:'Agenda da manhã pendente',body:'Prazo 7h10. '+lessons.join(' • '),urgent:true},{targetUserId:id});
+   if(stats.sent>0)await markDelivered(tag,{kind:'agenda-pendente',year:2027,sent:stats.sent});
+  }
+ }
+}
+
 export default async function handler(request,context){
  if(!process.env.CORA_SESSION_SECRET)return;
  const store=publicationStore(),{day,hour,minute}=todayInFortaleza();
@@ -58,6 +97,9 @@ export default async function handler(request,context){
   let data=await store.get('published-'+year,{type:'json',consistency:'strong'});
   if(!data)continue;
   const corrected=reconcileResults2026(data,year);if(corrected!==data){data=corrected;await store.setJSON('published-'+year,data);}
+  if(year===2027&&day.startsWith('2027-')&&hour===Number(process.env.CORA_AGENDA_ALERT_HOUR||8)){
+   try{await remindMissingLessons(day,data);}catch(e){console.error('Falha ao conferir agendas da manhã',e.message);}
+  }
   const pending=[];
   for(const n of data.notices||[]){
    // O aviso aparece nos dois anos, mas o push é agendado somente em 2027.
