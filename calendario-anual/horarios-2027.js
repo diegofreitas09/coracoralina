@@ -32,12 +32,18 @@
    const buttons=[['class','Por turma'],['teacher','Por professor'],...(data.personalKeys.length?[['mine','Meu horário']]:[])];
    const picker=view==='class'?'<label>Turma<select data-ch-select="class">'+data.classes.map((c,i)=>'<option value="'+i+'" '+(i===classId?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label>':
     view==='teacher'?'<label>Professor<select data-ch-select="teacher">'+data.groups.filter((g,i,a)=>g.name&&a.findIndex(x=>x.name===g.name)===i).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(g=>'<option value="'+esc(g.key)+'" '+(g.key===groupKey?'selected':'')+'>'+esc(g.name)+'</option>').join('')+'</select></label>':'';
+   const portrait=g=>data.photos?.[g?.portraitId]?'<img alt="" width="60" height="80" src="'+esc(data.photos[g.portraitId])+'">':'';
+   const roster=data.groups.filter(g=>g.name);
+   const directory=manager?'<details><summary>Quadro de professores</summary>'+[...new Set(roster.map(g=>g.portraitId||g.name))].map(id=>{
+    const groups=roster.filter(g=>(g.portraitId||g.name)===id);
+    return '<article class="ch-lesson">'+portrait(groups[0])+'<strong>'+esc(groups[0].name)+'</strong><span>'+esc([...new Set(groups.flatMap(g=>g.subjects))].join(', '))+'</span><small>'+esc([...new Set(groups.flatMap(g=>g.classes))].join(' · '))+'</small></article>';
+   }).join('')+'</details>':'';
    const grid=days.map((d,i)=>{
     const items=chosen.filter(l=>l.day===i).sort((a,b)=>a.start-b.start);
     return '<section class="ch-day"><h4>'+d+'-feira</h4>'+(items.length?items.map(l=>{
      const g=displayGroup(l.groupKey);
      const sub=view==='class'?(g?.name||'A cadastrar'):data.classes[l.classId];
-     return '<article class="ch-lesson"><small>'+clock(l.start)+' – '+clock(l.end)+'</small><strong>'+esc(l.subject)+'</strong><span>'+esc(sub)+'</span></article>';
+     return '<article class="ch-lesson">'+portrait(g)+'<small>'+clock(l.start)+' – '+clock(l.end)+'</small><strong>'+esc(l.subject)+'</strong><span>'+esc(sub)+'</span></article>';
     }).join(''):'<p class="ch-empty">Sem aulas</p>')+'</section>';
    }).join('');
    const match=data.groups.filter(g=>(g.subjects.join(' ')+' '+g.classes.join(' ')+' '+g.name).toLowerCase().includes(query.toLowerCase()));
@@ -54,7 +60,7 @@
    host.innerHTML='<section class="ch"><header><small>QUADRO SEMANAL · 2027</small><h2>Horários de aula</h2><p>Fundamental II e Ensino Médio</p></header>'+
     banner+(data.personalKeys.length&&!manager?'<div class="ch-alert"><button type="button" data-ch="notify">Ativar avisos de aula nesta página</button><small>Avisos 10 minutos antes, enquanto a página estiver aberta.</small></div>':'')+'<div class="ch-tabs">'+buttons.map(([k,l])=>'<button type="button" data-view="'+k+'" aria-pressed="'+(view===k)+'">'+l+'</button>').join('')+'</div>'+
     (data.personalKeys.length===0&&!manager?'<p class="ch-note">Para consultar sua grade individual, entre com a conta pessoal vinculada pela Gestão.</p>':'')+
-    '<div class="ch-picker">'+picker+'</div><h3>'+esc(view==='class'?data.classes[classId]:view==='mine'?'Meu horário':group?.name||'Professor')+'</h3><div class="ch-grid">'+grid+'</div>'+management+'</section>';
+    '<div class="ch-picker">'+picker+'</div><h3>'+esc(view==='class'?data.classes[classId]:view==='mine'?'Meu horário':group?.name||'Professor')+'</h3><div class="ch-grid">'+grid+'</div>'+management+directory+'</section>';
    if(manager&&host.querySelector('.ch-manage')&&Object.keys(changes).length)host.querySelector('.ch-manage').open=true;
   }
   host.addEventListener('click',async e=>{

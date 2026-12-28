@@ -1,5 +1,6 @@
 import {familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
+import {teacherPortrait,classSchedule} from './lib/cora-portraits.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
@@ -232,6 +233,12 @@ export default async function handler(request,context){
     if(!permitted)return answer({error:'Material indisponível.'},403);
     await recordFamilyEvents([makeRow(student,event,input.item)]);return answer({ok:true});
    }
+   if(children.some(s=>s[4]==='2027')){
+    try{
+     const schedule=await horariosAction({role:'equipe',publishedOnly:true,request:new Request(request.url)});
+     for(const [i,student] of accounts.entries())if(children[i][4]==='2027')student.schedule=classSchedule(schedule,student.className);
+    }catch{for(const [i,student] of accounts.entries())if(children[i][4]==='2027')student.scheduleUnavailable=true;}
+   }
    await recordFamilyEvents(accounts.map(s=>makeRow(s,'login','')));
    return answer({students:accounts,token:user.idToken},200,{'Cache-Control':'no-store'});
   }catch{return answer({error:'A agenda está indisponível. Tente novamente mais tarde.'},503)}
@@ -277,6 +284,10 @@ export default async function handler(request,context){
  if(!role)return answer({error:'Sessão expirada. Faça login.'},401);
 
 
+ if(action==='teacher-portrait'){
+  try{const result=await teacherPortrait(member,request);return answer(result,result.status||200,{'Cache-Control':'no-store'});}
+  catch{return answer({error:'Não foi possível acessar a foto.'},500);}
+ }
  if(action==='family-management'){
   if(role!=='gestao')return answer({error:'Área restrita à Gestão.'},403);
   if(!process.env.CORA_GOOGLE_SERVICE_ACCOUNT_JSON?.trim())return answer({error:"A integração com o Google Sheets ainda não foi configurada no servidor do Meu Cora. Configure CORA_GOOGLE_SERVICE_ACCOUNT_JSON no Netlify e conceda à conta de serviço acesso de edição à planilha da Agenda."},503);

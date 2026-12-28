@@ -1,5 +1,6 @@
 // Horários semanais de 2027. Dados iniciais fornecidos pela Gestão via ambiente protegido.
 import {getStore} from '@netlify/blobs';
+import {readPortraits} from './cora-portraits.mjs';
 import {gunzipSync} from 'node:zlib';
 import {listScheduleMembers} from './cora-team-auth.mjs';
 const DAYS=['Segunda','Terça','Quarta','Quinta','Sexta'];
@@ -78,14 +79,15 @@ export async function horariosAction({role,member,request,publishedOnly=false}){
   const assigned=explicit?members.find(m=>m.id===overrides[g.key])||null:defaultMember(g,members);
   const name=assigned?.name||(explicit?'':g.name);
   const lessons=data.lessons.filter(l=>l.groupKey===g.key);
-  return {key:g.key,name,vacancy:g.vacancy,assignedId:editing||publishedOnly?(assigned?.id||null):undefined,
+  return {key:g.key,name,portraitId:assigned?.id,vacancy:g.vacancy,assignedId:editing||publishedOnly?(assigned?.id||null):undefined,
    subjects:[...new Set(lessons.map(l=>l.subject))],classes:[...new Set(lessons.map(l=>data.classes[l.classId]))]};
  });
  const personalKeys=member?groups.filter(g=>{
   if(Object.prototype.hasOwnProperty.call(overrides,g.key))return overrides[g.key]===member.id;
   return defaultMember(data.groups.find(x=>x.key===g.key),members)?.id===member.id;
  }).map(g=>g.key):[];
- return {classes:data.classes,days:DAYS,lessons:data.lessons,groups,personalKeys,
+ const photos=await readPortraits(groups.map(g=>g.portraitId));
+ return {photos,classes:data.classes,days:DAYS,lessons:data.lessons,groups,personalKeys,
   ...(editing?{members,hasDraft:!!saved.draft}:{}),updatedAt:saved.updatedAt};
 }
 
