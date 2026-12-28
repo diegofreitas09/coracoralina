@@ -175,6 +175,15 @@ async function queueMirror(context){
  if(typeof context?.waitUntil==='function')context.waitUntil(job);
  else await job;
 }
+function sheetsDiagnostic(err){
+ const msg=String(err?.message||'');
+ if(msg==='Credencial da conta de serviço Google inválida.')return 'O conteúdo da variável de produção não é um JSON válido.';
+ if(msg==='Conta de serviço Google incompleta.')return 'A credencial está sem o e-mail ou a chave privada da conta de serviço.';
+ if(/decoder|unsupported|private key|PEM/i.test(msg))return 'O servidor não conseguiu interpretar a chave privada do JSON.';
+ if(msg.startsWith('Não foi possível autenticar a conta de serviço Google'))return 'O Google recusou a autenticação da conta de serviço.';
+ if(msg.startsWith('Falha ao atualizar Google Sheets'))return msg.match(/HTTP \d{3}/)?.[0]+' ao consultar o Sheets. Confira a API, a planilha e suas permissões.';
+ return 'Falha ao consultar a planilha. Tente novamente e confira os registros do servidor.';
+}
 export default async function handler(request,context){
  const url=new URL(request.url),action=url.searchParams.get('action')||'me';
  if(request.method==='OPTIONS')return new Response('',{status:405,headers:HEADERS});
@@ -287,7 +296,7 @@ export default async function handler(request,context){
    if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
    await publishFamilyItem([id,year,input.className,'','gestao',input.kind,input.title.trim(),input.text.trim(),stamp.slice(0,10),'publicada','Gestão',stamp],audience.map(s=>[id,'agenda',s[0],s[5],stamp]));
    return answer({ok:true});
-  }catch{return answer({error:'Não foi possível consultar ou atualizar a base da família.'},503)}
+  }catch(err){return answer({error:sheetsDiagnostic(err)},503)}
  }
  if(action==='school-agenda'){
   const manager=role==='gestao';
@@ -352,7 +361,7 @@ export default async function handler(request,context){
     return answer({ok:true});
    }
    return answer({error:'Operação não autorizada.'},403);
-  }catch{return answer({error:'Não foi possível acessar a base da Agenda. Confira a conexão do Drive.'},503)}
+  }catch(err){return answer({error:manager?sheetsDiagnostic(err):'Não foi possível acessar a base da Agenda. Confira com a coordenação.'},503)}
  }
  if(action==='horarios-2027'&&(request.method==='GET'||request.method==='POST')){
   try{const result=await horariosAction({role,member,request});return answer(result,result.status||200)}
