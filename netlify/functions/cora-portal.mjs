@@ -1,5 +1,6 @@
+import {familyCalendar} from './lib/cora-family-calendar.mjs';
 import {registerStudentDevice} from './lib/cora-student-push.mjs';
-import {issueStudentPassword,familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
+import {updateEnrollment,issueStudentPassword,familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {teacherPortrait,classSchedule,studentPhotos,profilePhoto} from './lib/cora-portraits.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
@@ -254,6 +255,10 @@ export default async function handler(request,context){
     if(!permitted)return answer({error:'Material indisponível.'},403);
     await recordFamilyEvents([makeRow(student,event,input.item)]);return answer({ok:true});
    }
+   for(const schoolYear of new Set(children.map(s=>s[4]))){
+    const published=await getStore('cora-calendar-publications').get('published-'+schoolYear,{type:'json',consistency:'strong'});
+    accounts.forEach((a,i)=>{if(children[i][4]===schoolYear)a.calendar=familyCalendar(published,schoolYear,a.className);});
+   }
    if(children.some(s=>s[4]==='2027')){
     try{
      const schedule=await horariosAction({role:'equipe',publishedOnly:true,request:new Request(request.url)});
@@ -315,7 +320,7 @@ export default async function handler(request,context){
   const groups=new Set(schedule.groups.filter(g=>g.assignedId===member.id).map(g=>g.key));
   const classes=new Set(schedule.lessons.filter(l=>groups.has(l.groupKey)).map(l=>schedule.classes[l.classId]));
   const [rows]=await readFamilyAgendaRows();
-  const roster=rows.filter(s=>s[4]==='2027'&&classes.has(s[5])&&['ativo','confirmado'].includes(String(s[7]).toLowerCase()));
+  const roster=rows.filter(s=>s[4]==='2027'&&classes.has(s[5])&&['ativo','confirmado','rematrícula confirmada'].includes(String(s[7]).toLowerCase()));
   return answer({students:await Promise.all(roster.map(async s=>({name:s[2],className:s[5],photo:s[6]?await studentPhotos().get(s[6]):null})))},200,{'Cache-Control':'no-store'});
  }
  if(action==='teacher-portrait'){
@@ -331,17 +336,28 @@ export default async function handler(request,context){
    const roster=students.filter(s=>s[0]&&s[4]===year);
    if(request.method==='GET'){
     const events=await familyAccessRows(), ids=new Set(roster.map(s=>s[0]));
-    return answer({students:roster.map(s=>({id:s[0],name:s[2],email:s[3],className:s[5],status:s[7],contacts:links.filter(l=>l[0]===s[0]).map(l=>({id:l[1],email:l[3],status:l[2]}))})),
+    return answer({students:roster.map(s=>({id:s[0],name:s[2],email:s[3],issued:Boolean(s[6]),className:s[5],status:s[7],contacts:links.filter(l=>l[0]===s[0]).map(l=>({id:l[1],email:l[3],status:l[2]}))})),
      events:events.filter(e=>ids.has(e[4])&&String(e[1]).startsWith(year)).map(e=>({time:e[1],user:e[2],profile:e[3],student:e[4],event:e[6],item:e[7]})),
      posts:posts.filter(p=>p[1]===year&&p[9]==='publicada'&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).map(p=>({id:p[0],title:p[6],kind:p[5],text:p[7],date:p[8],home:p[13],className:p[2],audience:[...new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda'&&r[4]).map(r=>r[2]))]}))},200,{'Cache-Control':'no-store'});
    }
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json(),id=crypto.randomUUID(),stamp=new Date().toISOString();
-   if(input.operation==='student-password'){
-    const student=roster.find(s=>s[0]===input.studentId && ['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
-    if(!student?.[6])return answer({error:'Confirme a matrícula e o vínculo do aluno no Firebase.'},409);
-    try{return answer({password:await issueStudentPassword(student)},200,{'Cache-Control':'no-store'});}
-    catch{return answer({error:'Confira o vínculo do aluno e a permissão da conta de serviço para gerenciar usuários no Firebase.'},503);}
+   if(['student-password','enrollment-status','enrollment-class'].includes(input.operation)){
+    const matches=roster.filter(s=>s[0]===input.studentId);
+    if(matches.length!==1)return answer({error:'Matrícula não identificada.'},409);
+    const student=matches[0],index=students.indexOf(student);
+    if(input.operation==='enrollment-class'){
+     if(!roster.some(s=>s[5]===input.className&&s[5]))return answer({error:'Turma inválida.'},400);
+     await updateEnrollment(index,{F:input.className});return answer({ok:true});
+    }
+    if(input.operation==='enrollment-status'){
+     if(!['Ativo','Inativo'].includes(input.status))return answer({error:'Situação inválida.'},400);
+     await updateEnrollment(index,{H:input.status});return answer({ok:true});
+    }
+    if(!['ativo','confirmado','rematrícula confirmada'].includes(String(student[7]).trim().toLowerCase()))return answer({error:'Ative a matrícula antes de emitir o acesso.'},409);
+    if(roster.some(s=>s!==student&&String(s[3]).toLowerCase()===String(student[3]).toLowerCase()))return answer({error:'Login duplicado na turma ou no ano. Confira o cadastro.'},409);
+    try{return answer({password:await issueStudentPassword(student,index)},200,{'Cache-Control':'no-store'});}
+    catch{return answer({error:'Confira o login, o vínculo e a permissão da conta de serviço no Firebase.'},503);}
    }
    const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
    if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
@@ -358,8 +374,14 @@ export default async function handler(request,context){
   try{
    const [students,,recipients,posts]=await readFamilyAgendaRows();
    const own=posts.filter(p=>p[1]===String(year)&&(manager?p[9]!=='rascunho':p[4]===member.id));
-   const eligible=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
-   const classes=[...new Set(eligible.map(s=>s[5]).filter(Boolean))].sort();
+   const enrolled=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado','rematrícula confirmada'].includes(String(s[7]).trim().toLowerCase()));
+   let classes=[...new Set(enrolled.map(s=>s[5]).filter(Boolean))].sort();
+   if(!manager&&member.profile==='Professor'&&year===2027){
+    const timetable=await horariosAction({role:'gestao',publishedOnly:true,request:new Request(request.url)});
+    const ownGroups=new Set(timetable.groups.filter(g=>g.assignedId===member.id).map(g=>g.key));
+    const permitted=new Set(timetable.lessons.filter(l=>ownGroups.has(l.groupKey)).map(l=>timetable.classes[l.classId]));
+    classes=classes.filter(c=>permitted.has(c));
+   }
    if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json();
@@ -373,7 +395,7 @@ export default async function handler(request,context){
     const changes=[];
     for(const item of selected){
      const index=posts.findIndex(p=>p[0]===item.id&&p[1]===String(year)&&p[4]===member.id&&p[5]==='aula');
-     if(index<0)return answer({error:'Aula indisponível.'},403);
+     if(index<0||!classes.includes(posts[index][2]))return answer({error:'Aula indisponível.'},403);
      if(posts[index][17]!==item.revision)return answer({error:'A aula foi alterada. Atualize o painel.'},409);
      const row=Array.from({length:19},(_,i)=>posts[index][i]||'');
      row[8]=date;row[14]=release;row[17]=stamp;
@@ -409,7 +431,7 @@ export default async function handler(request,context){
     if(index<0)return answer({error:'Atividade não encontrada.'},404);
     const post=posts[index];if(post[9]==='publicada')return answer({ok:true});
     if(post[9]!=='enviada')return answer({error:'Atividade fora da fila de aprovação.'},409);
-    const ids=[...new Set(eligible.filter(s=>s[5]===post[2]).map(s=>s[0]))];
+    const ids=[...new Set(enrolled.filter(s=>s[5]===post[2]).map(s=>s[0]))];
     if(!ids.length)return answer({error:'Confirme os alunos desta turma antes de publicar.'},409);
     const stamp=new Date().toISOString();
     await publishFamilyActivity(index+2,ids.map(id=>[post[0],'agenda',id,post[2],stamp]),stamp);
