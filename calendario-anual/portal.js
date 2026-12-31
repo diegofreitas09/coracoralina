@@ -102,6 +102,15 @@
       $('#cpFamilyStatus').textContent='Agenda escolar';
       const results=$('#cpFamilyResults');
       results.innerHTML='<nav aria-label="Serviços da escola"><a href="https://app.sae.digital/" target="_blank" rel="noopener noreferrer">AVA SAE Digital</a> · <a href="https://meu.isaac.com.br/" target="_blank" rel="noopener noreferrer">Meu Arco · Financeiro</a></nav>';
+      const change=document.createElement('form');
+      change.innerHTML='<details><summary>Alterar minha senha</summary><label>Nova senha <input type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button type="submit">Salvar senha</button></details>';
+      results.append(change);
+      change.onsubmit=async e=>{
+       e.preventDefault();const button=change.querySelector('button');button.disabled=true;
+       try{await api('family-change-password',{email:$('#cpFamilyEmail').value,token:result.token,newPassword:change.querySelector('input').value});
+        if(seq===familyRequest){clearFamily();$('#cpFamilyStatus').textContent='Senha alterada. Entre com a nova senha.';}
+       }catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}finally{button.disabled=false;}
+      };
       for(const student of result.students){
         const section=document.createElement('section');
         results.append(section);
@@ -143,12 +152,7 @@
       }
     }catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
   };
-  $('#cpFamilyReset').onclick=async()=>{
-    if(!$('#cpFamilyEmail').reportValidity())return;
-    const seq=++familyRequest;
-    try{await api('family-reset',{email:$('#cpFamilyEmail').value});if(seq===familyRequest)$('#cpFamilyStatus').textContent='Se a conta estiver cadastrada, confira o e-mail de redefinição.';}
-    catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
-  };
+  $('#cpFamilyReset').onclick=()=>{$('#cpFamilyStatus').textContent='Peça à coordenação uma nova senha do Meu Cora.';};
   showArea(error ? 'school' : '');
   root.querySelectorAll('[data-cp-role]').forEach(b=>b.onclick=()=>{chosen=b.dataset.cpRole;root.querySelectorAll('[data-cp-role]').forEach(x=>x.classList.toggle('active',x===b));$('#cpRoleLabel').textContent=chosen==='gestao'?'Gestão':'Equipe Pedagógica';$('#cpEmailWrap').hidden=chosen==='gestao';$('#cpLegacyWrap').hidden=chosen==='gestao'||individualRequired;$('#cpUseLegacy').checked=false;$('#cpFirstAccessWrap').hidden=chosen==='gestao';$('#cpForgotWrap').hidden=chosen==='gestao';$('#cpEmail').required=chosen==='equipe';(chosen==='equipe'?$('#cpEmail'):$('#cpPassword')).focus()});
   $('#cpUseLegacy').onchange=()=>{const collective=$('#cpUseLegacy').checked;$('#cpEmailWrap').hidden=collective;$('#cpEmail').required=!collective};
@@ -267,6 +271,16 @@
      const own=events.filter(e=>e.profile==='Aluno'),logins=own.filter(e=>e.event==='login'),views=own.filter(e=>['atividades','aviso_lido','roteiro_aberto','lembrete_aberto'].includes(e.event));
      const audience=data.posts.filter(p=>p.audience.includes(student.id));
      report.innerHTML='<h3>'+safe(student.name)+'</h3><p>'+safe(student.email)+' · '+safe(student.status)+'</p><p>Responsáveis: '+(student.contacts.map(c=>safe(c.email)+' ('+safe(c.status)+')').join(', ')||'Sem vínculo cadastrado')+'</p><p>Último login do aluno: '+(logins[0]?time(logins[0].time):'sem registro')+' · Total: '+logins.length+'</p><p>Última visualização do aluno: '+(views[0]?time(views[0].time):'sem registro')+'</p><h4>Atividades por dia</h4>';
+     const reset=document.createElement('button'),credential=document.createElement('p');
+     reset.type='button';reset.className='cp-btn soft';reset.textContent='Redefinir senha do Meu Cora';
+     reset.onclick=async()=>{
+      if(!confirm('Gerar nova senha para '+student.name+' ('+student.email+')?'))return;
+      reset.disabled=true;credential.textContent='';
+      try{const result=await call({operation:'student-password',studentId:student.id});
+       credential.textContent='Entregue a senha individual ao aluno: '+result.password;
+      }catch(err){credential.textContent=err.message;}finally{reset.disabled=false;}
+     };
+     report.append(reset,credential);
      const days=new Set([...audience.filter(p=>['aula','classe','casa'].includes(p.kind)).map(p=>p.date),...events.filter(e=>e.event==='atividades').map(e=>e.item)]);
      for(const day of [...days].sort().reverse()){const list=events.filter(e=>e.event==='atividades'&&e.item===day);report.insertAdjacentHTML('beforeend','<p>'+safe(day)+' · Aluno: '+list.filter(e=>e.profile==='Aluno').length+' · Responsável: '+list.filter(e=>e.profile==='Responsável').length+'</p>');}
      report.insertAdjacentHTML('beforeend','<h4>Publicações destinadas ao aluno</h4>');
