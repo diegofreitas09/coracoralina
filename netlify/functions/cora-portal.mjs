@@ -1,6 +1,7 @@
+import {registerStudentDevice} from './lib/cora-student-push.mjs';
 import {issueStudentPassword,familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
-import {teacherPortrait,classSchedule} from './lib/cora-portraits.mjs';
+import {teacherPortrait,classSchedule,studentPhotos,profilePhoto} from './lib/cora-portraits.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
@@ -191,7 +192,7 @@ export default async function handler(request,context){
  if(!configured())return answer({error:'Configuracao segura pendente: definir as tres variaveis CORA_* nas configuracoes protegidas do Netlify.',configured:false},503);
  if(!originAllowed(request))return answer({error:'Origem não autorizada'},403);
 
- if(['family-agenda','family-reset','family-event','family-change-password'].includes(action)){
+ if(['family-agenda','family-reset','family-event','family-change-password','student-photo','student-push'].includes(action)){
   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
   const key=process.env.CORA_FAMILY_FIREBASE_API_KEY;
   if(!key)return answer({error:'A escola ainda está configurando o acesso de famílias e alunos.'},503);
@@ -202,14 +203,15 @@ export default async function handler(request,context){
    const reset=action==='family-reset';
    const tracking=action==='family-event';
    const changing=action==='family-change-password';
-   const method=(tracking||changing)?'lookup':reset?'sendOobCode':'signInWithPassword';
+   const authenticatedAction=tracking||changing||action==='student-photo'||action==='student-push';
+   const method=authenticatedAction?'lookup':reset?'sendOobCode':'signInWithPassword';
    const identity=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
-    body:JSON.stringify((tracking||changing)?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
+    body:JSON.stringify(authenticatedAction?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
    });
    if(reset)return identity.status>=500?answer({error:'Serviço indisponível.'},503):answer({ok:true});
    if(!identity.ok)return answer({error:'Acesso não autorizado. Confira seu cadastro e sua senha.'},401);
-   const auth=await identity.json(),user=(tracking||changing)?auth.users?.[0]:auth;
+   const auth=await identity.json(),user=authenticatedAction?auth.users?.[0]:auth;
    if(!user)return answer({error:'Sessão expirada.'},401);
    const norm=value=>String(value||'').trim().toLowerCase();
    if(!user.localId||norm(user.email)!==email)return answer({error:'Acesso não autorizado.'},403);
@@ -217,6 +219,16 @@ export default async function handler(request,context){
    const active=students.filter(s=>s[0]&&['ativo','confirmado'].includes(norm(s[7])));
    const children=active.filter(s=>(s[6]===user.localId&&norm(s[3])===email)||links.some(link=>link[0]===s[0]&&link[1]===user.localId&&norm(link[2])==='ativo'&&norm(link[3])===email));
    if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
+   if(action==='student-photo'||action==='student-push'){
+    const student=children.find(s=>s[0]===input.studentId&&s[6]===user.localId&&norm(s[3])===email);
+    if(!student)return answer({error:'Acesso exclusivo do aluno.'},403);
+    if(action==='student-push'){
+     if(!input.subscription)return answer({publicKey:vapidKeys().publicKey});
+     await registerStudentDevice(user.localId,input.subscription);return answer({ok:true});
+    }
+    const photoRequest=input.photo===undefined?new Request(request.url):new Request(request.url,{method:'POST',headers:{'x-cora-request':'portal'},body:JSON.stringify({photo:input.photo})});
+    const response=await profilePhoto(studentPhotos(),user.localId,photoRequest);return answer(response,response.status||200,{'Cache-Control':'no-store'});
+   }
    if(changing){
     if(typeof input.newPassword!=='string'||input.newPassword.length<8||input.newPassword.length>128)return answer({error:'Use uma senha de 8 a 128 caracteres.'},400);
     const updated=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:update?key='+encodeURIComponent(key),{
@@ -293,6 +305,19 @@ export default async function handler(request,context){
  if(!role)return answer({error:'Sessão expirada. Faça login.'},401);
 
 
+ if(action==='teacher-tomorrow'||action==='class-portraits'){
+  if(member?.profile!=='Professor'||request.method!=='GET')return answer({error:'Acesso exclusivo do professor.'},403);
+  if(action==='teacher-tomorrow'){
+   const notice=await getStore('cora-teacher-evening').get(member.id,{type:'json',consistency:'strong'});
+   return answer({notice:notice&&Date.now()<Date.parse(notice.date+'T23:59:59-03:00')?notice:null},200,{'Cache-Control':'no-store'});
+  }
+  const schedule=await horariosAction({role:'gestao',publishedOnly:true,request:new Request(request.url)});
+  const groups=new Set(schedule.groups.filter(g=>g.assignedId===member.id).map(g=>g.key));
+  const classes=new Set(schedule.lessons.filter(l=>groups.has(l.groupKey)).map(l=>schedule.classes[l.classId]));
+  const [rows]=await readFamilyAgendaRows();
+  const roster=rows.filter(s=>s[4]==='2027'&&classes.has(s[5])&&['ativo','confirmado'].includes(String(s[7]).toLowerCase()));
+  return answer({students:await Promise.all(roster.map(async s=>({name:s[2],className:s[5],photo:s[6]?await studentPhotos().get(s[6]):null})))},200,{'Cache-Control':'no-store'});
+ }
  if(action==='teacher-portrait'){
   try{const result=await teacherPortrait(member,request);return answer(result,result.status||200,{'Cache-Control':'no-store'});}
   catch{return answer({error:'Não foi possível acessar a foto.'},500);}
