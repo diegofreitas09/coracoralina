@@ -1,4 +1,4 @@
-import {familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
+import {issueStudentPassword,familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
 import {teacherPortrait,classSchedule} from './lib/cora-portraits.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
@@ -191,7 +191,7 @@ export default async function handler(request,context){
  if(!configured())return answer({error:'Configuracao segura pendente: definir as tres variaveis CORA_* nas configuracoes protegidas do Netlify.',configured:false},503);
  if(!originAllowed(request))return answer({error:'Origem não autorizada'},403);
 
- if(['family-agenda','family-reset','family-event'].includes(action)){
+ if(['family-agenda','family-reset','family-event','family-change-password'].includes(action)){
   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
   const key=process.env.CORA_FAMILY_FIREBASE_API_KEY;
   if(!key)return answer({error:'A escola ainda está configurando o acesso de famílias e alunos.'},503);
@@ -201,14 +201,15 @@ export default async function handler(request,context){
   try{
    const reset=action==='family-reset';
    const tracking=action==='family-event';
-   const method=tracking?'lookup':reset?'sendOobCode':'signInWithPassword';
+   const changing=action==='family-change-password';
+   const method=(tracking||changing)?'lookup':reset?'sendOobCode':'signInWithPassword';
    const identity=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
-    body:JSON.stringify(tracking?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
+    body:JSON.stringify((tracking||changing)?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
    });
    if(reset)return identity.status>=500?answer({error:'Serviço indisponível.'},503):answer({ok:true});
    if(!identity.ok)return answer({error:'Acesso não autorizado. Confira seu cadastro e sua senha.'},401);
-   const auth=await identity.json(),user=tracking?auth.users?.[0]:auth;
+   const auth=await identity.json(),user=(tracking||changing)?auth.users?.[0]:auth;
    if(!user)return answer({error:'Sessão expirada.'},401);
    const norm=value=>String(value||'').trim().toLowerCase();
    if(!user.localId||norm(user.email)!==email)return answer({error:'Acesso não autorizado.'},403);
@@ -216,6 +217,14 @@ export default async function handler(request,context){
    const active=students.filter(s=>s[0]&&['ativo','confirmado'].includes(norm(s[7])));
    const children=active.filter(s=>(s[6]===user.localId&&norm(s[3])===email)||links.some(link=>link[0]===s[0]&&link[1]===user.localId&&norm(link[2])==='ativo'&&norm(link[3])===email));
    if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
+   if(changing){
+    if(typeof input.newPassword!=='string'||input.newPassword.length<8||input.newPassword.length>128)return answer({error:'Use uma senha de 8 a 128 caracteres.'},400);
+    const updated=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:update?key='+encodeURIComponent(key),{
+     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
+     body:JSON.stringify({idToken:input.token,password:input.newPassword,returnSecureToken:false})
+    });
+    return updated.ok?answer({ok:true}):answer({error:'Entre novamente e confira os requisitos da senha.'},400);
+   }
    const accounts=children.map(s=>{
     const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
     return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
@@ -303,6 +312,12 @@ export default async function handler(request,context){
    }
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json(),id=crypto.randomUUID(),stamp=new Date().toISOString();
+   if(input.operation==='student-password'){
+    const student=roster.find(s=>s[0]===input.studentId && ['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
+    if(!student?.[6])return answer({error:'Confirme a matrícula e o vínculo do aluno no Firebase.'},409);
+    try{return answer({password:await issueStudentPassword(student)},200,{'Cache-Control':'no-store'});}
+    catch{return answer({error:'Confira o vínculo do aluno e a permissão da conta de serviço para gerenciar usuários no Firebase.'},503);}
+   }
    const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
    if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
    await publishFamilyItem([id,year,input.className,'','gestao',input.kind,input.title.trim(),input.text.trim(),stamp.slice(0,10),'publicada','Gestão',stamp],audience.map(s=>[id,'agenda',s[0],s[5],stamp]));
