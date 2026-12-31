@@ -119,10 +119,21 @@
         const days=[...new Set(activities.map(p=>p.date||'Sem data'))].sort().reverse();
         section.innerHTML='<h2>'+safe(student.name)+' · '+safe(student.className)+'</h2>';
         const track=(event,item)=>api('family-event',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,event,item}).catch(()=>{if(seq===familyRequest)$('#cpFamilyStatus').textContent='Não foi possível registrar esta ação. Atualize o acesso para continuar o acompanhamento.';});
+        const navigation=document.createElement('nav');navigation.setAttribute('aria-label','Agenda de '+student.name);section.append(navigation);
+        const panels=[];
+        function addPanel(label,total){
+         const panel=document.createElement('div'),button=document.createElement('button');
+         button.type='button';button.className='cp-btn soft';button.textContent=label+' ('+total+')';
+         const first=panels.length===0;button.setAttribute('aria-pressed',String(first));panel.hidden=!first;
+         button.onclick=()=>{for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
+         navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
+        }
+        const activityPanel=addPanel('Atividades por dia',days.length);
         for(const [kind,label] of [['aviso','Avisos'],['roteiro','Roteiros'],['lembrete','Lembretes']]){
          const items=student.posts.filter(p=>p.kind===kind);
-         if(!items.length)continue;
-         const heading=document.createElement('h3');heading.textContent=label;section.append(heading);
+         const categoryPanel=addPanel(label,items.length);
+         if(!items.length){categoryPanel.textContent='Nenhuma publicação nesta seção.';continue;}
+         const heading=document.createElement('h3');heading.textContent=label;categoryPanel.append(heading);
          for(const item of items){
           const details=document.createElement('details'),summary=document.createElement('summary'),text=document.createElement('p');
           summary.textContent=item.title;text.textContent=item.text;text.style.whiteSpace='pre-wrap';details.append(summary,text);
@@ -131,19 +142,19 @@
            const download=document.createElement('button');download.type='button';download.textContent='Baixar roteiro (.txt)';
            download.onclick=()=>{const url=URL.createObjectURL(new Blob([item.title+'\n\n'+item.text],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='roteiro.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);void track('roteiro_download_solicitado',item.id);};details.append(download);
           }
-          section.append(details);
+          categoryPanel.append(details);
          }
         }
-        if(!days.length){section.insertAdjacentHTML('beforeend','<p>Nenhuma atividade publicada para este aluno.</p>');continue;}
+        if(!days.length){activityPanel.insertAdjacentHTML('beforeend','<p>Nenhuma atividade publicada para este aluno.</p>');continue;}
         const label=document.createElement('label');label.textContent='Dia das atividades ';
         const select=document.createElement('select');days.forEach(day=>select.add(new Option(day,day)));
-        label.append(select);section.append(label);
-        const content=document.createElement('div');section.append(content);
+        label.append(select);activityPanel.append(label);
+        const content=document.createElement('div');activityPanel.append(content);
         const display=()=>{content.innerHTML=activities.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');};
-        const open=document.createElement('button');open.type='button';open.className='cp-btn';open.textContent='Abrir atividades do dia';section.insertBefore(open,content);
+        const open=document.createElement('button');open.type='button';open.className='cp-btn';open.textContent='Abrir atividades do dia';activityPanel.insertBefore(open,content);
         open.onclick=()=>{display();print.hidden=false;void track('atividades',select.value);};
         select.onchange=()=>{content.replaceChildren();print.hidden=true;};
-        const print=document.createElement('button');print.className='cp-btn soft';print.hidden=true;print.textContent='Imprimir ou salvar o dia em PDF';section.append(print);
+        const print=document.createElement('button');print.className='cp-btn soft';print.hidden=true;print.textContent='Imprimir ou salvar o dia em PDF';activityPanel.append(print);
         print.onclick=()=>{
           const page=window.open('','_blank');
           if(!page){$('#cpFamilyStatus').textContent='Permita a abertura da janela de impressão neste navegador.';return;}
@@ -330,17 +341,20 @@
        '<label>Atividade de classe<textarea name="text" maxlength="8000">'+safe(post?.text||'')+'</textarea></label>'+field('Link de classe ou arquivo no Drive','classUrl','url',post?.classUrl)+
        '<label>Atividade de casa<textarea name="home" maxlength="8000">'+safe(post?.home||'')+'</textarea></label>'+field('Link de casa ou arquivo no Drive','homeUrl','url',post?.homeUrl))+
       '<label>Liberação para a família<select name="mode"><option value="now">Assim que aprovada</option><option value="later">Agendar data e hora</option></select></label>'+field('Data e hora · Fortaleza','release','datetime-local',post?.release?.slice(0,16))+
-      '<button class="cp-btn">'+(batch?'Confirmar reagendamento':post?'Salvar e enviar para revisão':'Enviar aula')+'</button>';
+      '<button class="cp-btn">'+(batch?'Confirmar reagendamento':post?'Salvar e enviar para revisão':'Enviar para aprovação')+'</button>'+
+      (!batch&&(!post||post.status==='rascunho')?'<button type="submit" value="draft" formnovalidate class="cp-btn soft">Salvar rascunho</button>':'');
      body.prepend(form);const mode=form.elements.mode,release=form.elements.release;
      mode.value=post?.release?'later':'now';
      const toggle=()=>{release.required=mode.value==='later';release.parentElement.hidden=!release.required;};mode.onchange=toggle;toggle();
      form.onsubmit=async event=>{event.preventDefault();const fields=new FormData(form),items=batch?[...chosen.values()]:post?[{id:post.id,revision:post.revision}]:[];
       if(batch&&!items.length){status.textContent='Marque as aulas que deseja reagendar.';return;}
       const periods=fields.getAll('period').join(',');
-      if(!batch&&!periods){status.textContent='Marque pelo menos um horário de aula.';return;}
-      const btn=form.querySelector('button');btn.disabled=true;
-      try{await call({...Object.fromEntries(fields),periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':'lesson',items});await refreshAgenda();}
-      catch(e){status.textContent=e.message;btn.disabled=false;}
+      const draft=event.submitter?.value==='draft';
+      if(draft&&!String(fields.get('title')||'').trim()){status.textContent='Digite um título para localizar seu rascunho.';form.elements.title.focus();return;}
+      if(!batch&&!draft&&!periods){status.textContent='Marque pelo menos um horário de aula.';return;}
+      const buttons=form.querySelectorAll('button');for(const btn of buttons)btn.disabled=true;
+      try{await call({...Object.fromEntries(fields),periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':draft?'draft':'lesson',items});await refreshAgenda();}
+      catch(e){status.textContent=e.message;for(const btn of buttons)btn.disabled=false;}
      };
      form.scrollIntoView({block:'nearest'});form.elements.date.focus();
     }
@@ -350,9 +364,22 @@
      button(body,'Reagendar selecionadas',()=>{if(chosen.size)editor(null,true);else status.textContent='Selecione ao menos uma aula.';});
     }else if(!result.classes.length){const msg=document.createElement('p');msg.textContent='Ainda não há alunos com matrícula confirmada neste ano.';body.append(msg);}
     if(!result.posts.length){const msg=document.createElement('p');msg.textContent='Nenhuma aula registrada.';body.append(msg);}
+    const labels={rascunho:'Rascunho',enviada:'Aguardando aprovação',agendada:'Agendada',publicada:'Publicada'};
+    const filters=document.createElement('div'),cards=[];
+    const byClass=document.createElement('select'),byStatus=document.createElement('select'),count=document.createElement('p');
+    for(const [select,label,all,options] of [[byClass,'Turma','Todas as turmas',[...new Set(result.posts.map(p=>p.className))].map(c=>[c,c])],[byStatus,'Situação','Todas as situações',[...new Set(result.posts.map(p=>p.status))].map(v=>[v,labels[v]||v])]]){
+     const wrap=document.createElement('label');wrap.textContent=label+' ';select.add(new Option(all,''));
+     for(const [value,title] of options)select.add(new Option(title,value));wrap.append(select);filters.append(wrap);
+    }
+    count.setAttribute('role','status');if(result.posts.length)body.append(filters,count);
+    const applyFilters=()=>{let visible=0;for(const {card,post} of cards){
+     card.hidden=!!((byClass.value&&post.className!==byClass.value)||(byStatus.value&&post.status!==byStatus.value));
+     if(!card.hidden)visible++;else{chosen.delete(post.id);const box=card.querySelector('input[type=checkbox]');if(box)box.checked=false;}
+    }count.textContent=visible?visible+' registro(s)':'Nenhuma publicação para os filtros escolhidos.';};
+    byClass.onchange=byStatus.onchange=applyFilters;
     for(const post of result.posts.slice().reverse()){
-     const card=document.createElement('article');body.append(card);
-     card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.date||'')+' · '+safe(post.className)+' · '+safe(post.subject)+(post.periods?' · Horários: '+safe(post.periods):'')+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p>'+(post.home?'<p>Casa: '+safe(post.home)+'</p>':'')+'<small>'+safe(post.status==='enviada'?'Aguardando aprovação':post.status==='publicada'?'Aula publicada':post.status)+' · '+post.recipients+' destinatários</small>';
+     const card=document.createElement('article');body.append(card);cards.push({card,post});
+     card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.date||'')+' · '+safe(post.className)+' · '+safe(post.subject)+(post.periods?' · Horários: '+safe(post.periods):'')+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p>'+(post.home?'<p>Casa: '+safe(post.home)+'</p>':'')+'<small>'+safe(labels[post.status]||post.status)+' · '+post.recipients+' destinatários</small>';
      for(const [label,url] of [['Material de classe',post.classUrl],['Material de casa',post.homeUrl]])if(/^https:\/\//i.test(url||'')){const link=document.createElement('a');link.href=url;link.textContent=label;link.target='_blank';link.rel='noopener noreferrer';card.append(' ',link);}
      if(!managerView&&post.kind==='aula'){
       const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Selecionar '+post.title);card.prepend(check);check.onchange=()=>{if(check.checked)chosen.set(post.id,{id:post.id,revision:post.revision});else chosen.delete(post.id);};
@@ -363,6 +390,7 @@
       approve.onclick=async()=>{approve.disabled=true;try{await call({operation:'publish',id:post.id});await refreshAgenda();}catch(e){status.textContent=e.message;approve.disabled=false;}};
      }
     }
+    applyFilters();
    }catch(e){status.textContent=e.message;}
   }
   refreshAgenda();
