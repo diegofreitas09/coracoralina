@@ -141,6 +141,20 @@
          navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
         }
         const activityPanel=addPanel('Atividades por dia',days.length);
+        const calendar=student.calendar||[],calendarPanel=addPanel('Calendário escolar',calendar.length);
+        const dateLabel=d=>d.split('-').reverse().join('/');
+        for(const group of ['Avaliações','Feriados e recessos','Eventos e datas comemorativas']){
+         const list=calendar.filter(e=>e.group===group),details=document.createElement('details'),summary=document.createElement('summary');
+         summary.textContent=group+' ('+list.length+')';details.append(summary);calendarPanel.append(details);
+         const groups=group==='Avaliações'?[1,2,3,4,null]:[null];
+         for(const stage of groups){
+          const entries=list.filter(e=>group!=='Avaliações'||(e.stage||null)===stage);
+          if(group==='Avaliações'&&(stage||entries.length)){const h=document.createElement('h4');h.textContent=stage?stage+'ª etapa':'Outras avaliações';details.append(h);}
+          if(!entries.length){if(stage||group!=='Avaliações'){const empty=document.createElement('p');empty.textContent='Nenhuma data publicada.';details.append(empty);}continue;}
+          for(const e of entries){const row=document.createElement('p');row.textContent=e.title+' · '+(e.dates.length?e.dates.map(dateLabel).join(', '):dateLabel(e.start)+(e.end!==e.start?' a '+dateLabel(e.end):''))+(e.operation?' · '+e.operation:'');details.append(row);}
+         }
+        }
+        const footnote=document.createElement('small');footnote.textContent='* As datas podem sofrer alterações durante o ano letivo.';calendarPanel.append(footnote);
         for(const [kind,label] of [['aviso','Avisos'],['roteiro','Roteiros'],['lembrete','Lembretes']]){
          const items=student.posts.filter(p=>p.kind===kind);
          const categoryPanel=addPanel(label,items.length);
@@ -294,15 +308,31 @@
      const own=events.filter(e=>e.profile==='Aluno'),logins=own.filter(e=>e.event==='login'),views=own.filter(e=>['atividades','aviso_lido','roteiro_aberto','lembrete_aberto'].includes(e.event));
      const audience=data.posts.filter(p=>p.audience.includes(student.id));
      report.innerHTML='<h3>'+safe(student.name)+'</h3><p>'+safe(student.email)+' · '+safe(student.status)+'</p><p>Responsáveis: '+(student.contacts.map(c=>safe(c.email)+' ('+safe(c.status)+')').join(', ')||'Sem vínculo cadastrado')+'</p><p>Último login do aluno: '+(logins[0]?time(logins[0].time):'sem registro')+' · Total: '+logins.length+'</p><p>Última visualização do aluno: '+(views[0]?time(views[0].time):'sem registro')+'</p><h4>Atividades por dia</h4>';
-     const reset=document.createElement('button'),credential=document.createElement('p');
-     reset.type='button';reset.className='cp-btn soft';reset.textContent='Redefinir senha do Meu Cora';
+     const reset=document.createElement('button'),credential=document.createElement('div');
+     reset.type='button';reset.className='cp-btn soft';reset.textContent=student.issued?'Redefinir senha e gerar cartão':'Gerar primeiro acesso e cartão';
      reset.onclick=async()=>{
       if(!confirm('Gerar nova senha para '+student.name+' ('+student.email+')?'))return;
       reset.disabled=true;credential.textContent='';
       try{const result=await call({operation:'student-password',studentId:student.id});
-       credential.textContent='Entregue a senha individual ao aluno: '+result.password;
+       credential.replaceChildren();const print=document.createElement('button');print.type='button';print.className='cp-btn';print.textContent='Imprimir cartão para recortar';
+       const card=document.createElement('article');card.style.cssText='box-sizing:border-box;width:85mm;max-width:100%;min-height:52mm;border:1px dashed #364e65;padding:5mm;color:#112f52;font:14px system-ui;background:white;overflow-wrap:anywhere';
+       for(const [tag,value] of [['strong','Meu Cora · Colégio Cora Coralina'],['p',student.name+' · '+student.className+' · '+selectedYear],['div','Login: '+student.email],['div','Senha individual: '+result.password],['p','Primeiro acesso: abra Família e Aluno e entre com os dados acima.'],['small',location.origin+location.pathname]]){
+        const line=document.createElement(tag);line.textContent=value;card.append(line);
+       }
+       credential.append(card,print);
+       print.onclick=()=>{const page=window.open('','_blank');if(!page){state.textContent='Permita a janela de impressão.';return;}page.opener=null;page.document.title='Cartão de acesso · Meu Cora';page.document.body.append(page.document.importNode(card,true));page.focus();page.print();};
       }catch(err){credential.textContent=err.message;}finally{reset.disabled=false;}
      };
+     const statusButton=document.createElement('button'),move=document.createElement('button'),destination=document.createElement('select');
+     const inactive=String(student.status).toLowerCase()==='inativo';
+     reset.disabled=inactive;statusButton.type=move.type='button';statusButton.className=move.className='cp-btn soft';
+     statusButton.textContent=inactive?'Ativar acesso':'Inativar acesso';
+     const changingTo=statusButton.textContent==='Ativar acesso'?'Ativo':'Inativo';
+     const update=async(button,operation,fields)=>{button.disabled=true;try{await call({operation,studentId:student.id,...fields});await load();}catch(e){state.textContent=e.message;button.disabled=false;}};
+     statusButton.onclick=()=>{if(confirm(statusButton.textContent+' de '+student.name+'?'))void update(statusButton,'enrollment-status',{status:changingTo});};
+     destination.setAttribute('aria-label','Turma de destino');classNames.filter(Boolean).forEach(c=>destination.add(new Option(c,c)));destination.value=student.className;
+     move.textContent='Alterar turma';move.onclick=()=>{if(destination.value!==student.className&&confirm('Transferir '+student.name+' para '+destination.value+'?'))void update(move,'enrollment-class',{className:destination.value});};
+     report.append(statusButton,destination,move);
      report.append(reset,credential);
      const days=new Set([...audience.filter(p=>['aula','classe','casa'].includes(p.kind)).map(p=>p.date),...events.filter(e=>e.event==='atividades').map(e=>e.item)]);
      for(const day of [...days].sort().reverse()){const list=events.filter(e=>e.event==='atividades'&&e.item===day);report.insertAdjacentHTML('beforeend','<p>'+safe(day)+' · Aluno: '+list.filter(e=>e.profile==='Aluno').length+' · Responsável: '+list.filter(e=>e.profile==='Responsável').length+'</p>');}
