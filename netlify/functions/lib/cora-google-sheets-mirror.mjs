@@ -1,7 +1,7 @@
 // Espelho secundário. Autoridade de contas e logins: Netlify Blobs / Gestão.
 // Requer CORA_GOOGLE_SERVICE_ACCOUNT_JSON (segredo em env do Netlify) e compartilhamento
 // da planilha existente com o e-mail da conta de serviço no Google Workspace/Sheets.
-import { createSign, randomBytes } from 'node:crypto';
+import { createSign, randomBytes, createHash } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 
 const TARGET_SHEET='1tnOgWrN04AMiK88lkCCePeP3iOJ0AHnbN_91SpK5kyA';
@@ -131,21 +131,35 @@ export async function publishFamilyItem(row,audience){
 }
 
 
-export async function issueStudentPassword(student) {
- const uid=student[6], email=String(student[3]).trim().toLowerCase();
- if(!uid || !email) throw Error('Cadastro sem vínculo');
+export async function updateEnrollment(index,fields){
+ const data=Object.entries(fields).map(([column,value])=>({range:'Alunos!'+column+(index+2),values:[[value]]}));
+ await sheetsCall(await oauthToken(),base(familyBook)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})});
+}
+export async function issueStudentPassword(student,index) {
+ const email=String(student[3]).trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+$/.test(email))throw Error('Login inválido');
+ const uid=student[6]||'aluno-'+createHash('sha256').update(email).digest('hex');
  const token=await oauthToken('https://www.googleapis.com/auth/identitytoolkit');
  const endpoint='https://identitytoolkit.googleapis.com/v1/projects/meu-cora-519100/accounts:';
- const post=(method,body)=>fetch(endpoint+method,{
+ const post=(method,body)=>fetch((method?endpoint+method:endpoint.slice(0,-1))+'?key='+encodeURIComponent(process.env.CORA_FAMILY_FIREBASE_API_KEY),{
   method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
   body:JSON.stringify(body),signal:AbortSignal.timeout(8000)
  });
+ const password=randomBytes(12).toString('base64url');
+ if(!student[6]){
+  const created=await post('',{localId:uid,email,password});
+  if(created.ok){
+   if((await created.json()).localId!==uid)throw Error('Identificador divergente');
+   await updateEnrollment(index,{G:uid,H:'Ativo'});return password;
+  }
+  // Recupera somente a identidade determinística criada para o mesmo login.
+ }
  const lookup=await post('lookup',{localId:[uid]});
  if(!lookup.ok) throw Error('Consulta indisponível');
  const account=(await lookup.json()).users?.[0];
  if(account?.localId!==uid || account.disabled || account.email?.toLowerCase()!==email) throw Error('Vínculo divergente');
- const password=randomBytes(12).toString('base64url');
  const update=await post('update',{localId:uid,password});
  if(!update.ok) throw Error('Redefinição indisponível');
+ if(!student[6])await updateEnrollment(index,{G:uid,H:'Ativo'});
  return password;
 }
