@@ -135,7 +135,7 @@ export async function updateEnrollment(index,fields){
  const data=Object.entries(fields).map(([column,value])=>({range:'Alunos!'+column+(index+2),values:[[value]]}));
  await sheetsCall(await oauthToken(),base(familyBook)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})});
 }
-export async function issueStudentPassword(student,index) {
+export async function issueStudentPassword(student,index,firstOnly=false) {
  const email=String(student[3]).trim().toLowerCase();
  if(!/^[^\s@]+@[^\s@]+$/.test(email))throw Error('Login inválido');
  const uid=student[6]||'aluno-'+createHash('sha256').update(email).digest('hex');
@@ -152,6 +152,7 @@ export async function issueStudentPassword(student,index) {
    if((await created.json()).localId!==uid)throw Error('Identificador divergente');
    await updateEnrollment(index,{G:uid,H:'Ativo'});return password;
   }
+  if(firstOnly)throw Error('Conta já existente ou emissão indisponível');
   // Recupera somente a identidade determinística criada para o mesmo login.
  }
  const lookup=await post('lookup',{localId:[uid]});
