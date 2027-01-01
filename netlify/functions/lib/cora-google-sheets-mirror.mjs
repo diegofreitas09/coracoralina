@@ -139,9 +139,10 @@ export async function issueStudentPassword(student,index,firstOnly=false) {
  const email=String(student[3]).trim().toLowerCase();
  if(!/^[^\s@]+@[^\s@]+$/.test(email))throw Error('Login inválido');
  const uid=student[6]||'aluno-'+createHash('sha256').update(email).digest('hex');
- const token=await oauthToken('https://www.googleapis.com/auth/identitytoolkit');
+ const stop=message=>{throw Object.assign(new Error(message),{cardMessage:message});};
+ const token=await oauthToken('https://www.googleapis.com/auth/identitytoolkit').catch(()=>stop('Emissão interrompida na autenticação da conta de serviço Google.'));
  const endpoint='https://identitytoolkit.googleapis.com/v1/projects/meu-cora-519100/accounts:';
- const post=(method,body)=>fetch((method?endpoint+method:endpoint.slice(0,-1))+'?key='+encodeURIComponent(process.env.CORA_FAMILY_FIREBASE_API_KEY),{
+ const post=(method,body)=>fetch((method?endpoint+method:endpoint.slice(0,-1)),{
   method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
   body:JSON.stringify(body),signal:AbortSignal.timeout(8000)
  });
@@ -156,11 +157,13 @@ export async function issueStudentPassword(student,index,firstOnly=false) {
   // Recupera somente a identidade determinística criada para o mesmo login.
  }
  const lookup=await post('lookup',{localId:[uid]});
- if(!lookup.ok) throw Error('Consulta indisponível');
+ if(!lookup.ok)stop('Firebase recusou a consulta da conta do aluno (HTTP '+lookup.status+').');
  const account=(await lookup.json()).users?.[0];
- if(account?.localId!==uid || account.disabled || account.email?.toLowerCase()!==email) throw Error('Vínculo divergente');
+ if(!account)stop('O identificador da matrícula não foi localizado no Firebase.');
+ if(account.disabled)stop('A conta do aluno está desativada no Firebase.');
+ if(account.localId!==uid || account.email?.toLowerCase()!==email)stop('O login ou identificador da matrícula diverge do cadastro no Firebase.');
  const update=await post('update',{localId:uid,password});
- if(!update.ok) throw Error('Redefinição indisponível');
+ if(!update.ok)stop('Firebase recusou a atualização da senha (HTTP '+update.status+').');
  if(!student[6])await updateEnrollment(index,{G:uid,H:'Ativo'});
  return password;
 }
