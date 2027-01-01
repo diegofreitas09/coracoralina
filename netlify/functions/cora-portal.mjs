@@ -216,7 +216,7 @@ export default async function handler(request,context){
    if(reset)return identity.status>=500?answer({error:'Serviço indisponível.'},503):answer({ok:true});
    if(!identity.ok)return answer({error:'Acesso não autorizado. Confira seu cadastro e sua senha.'},401);
    const auth=await identity.json(),user=authenticatedAction?auth.users?.[0]:auth;
-   if(!user)return answer({error:'Sessão expirada.'},401);
+   if(!user||user.disabled===true)return answer({error:'Sessão expirada.'},401);
    const norm=value=>String(value||'').trim().toLowerCase();
    if(!user.localId||norm(user.email)!==email)return answer({error:'Acesso não autorizado.'},403);
    const [students,links,recipients,posts]=await readFamilyAgendaRows();
@@ -399,6 +399,8 @@ export default async function handler(request,context){
    const own=posts.filter(p=>p[1]===String(year)&&(manager?p[9]!=='rascunho':p[4]===member.id));
    const enrolled=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado','rematrícula confirmada'].includes(String(s[7]).trim().toLowerCase()));
    let classes=[...new Set(enrolled.map(s=>s[5]).filter(Boolean))].sort();
+   // A grade publicada disponível nesta integração é exclusivamente a de 2027.
+   if(!manager&&member.profile==='Professor'&&year!==2027)classes=[];
    if(!manager&&member.profile==='Professor'&&year===2027){
     const timetable=await horariosAction({role:'gestao',publishedOnly:true,request:new Request(request.url)});
     const ownGroups=new Set(timetable.groups.filter(g=>g.assignedId===member.id).map(g=>g.key));
