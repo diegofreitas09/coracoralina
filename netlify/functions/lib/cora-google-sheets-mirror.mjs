@@ -161,6 +161,10 @@ export async function issueStudentPassword(student,index,firstOnly=false) {
   const body=await lookup.json().catch(()=>null);
   const code=[body?.error?.details?.[0]?.reason,body?.error?.message,body?.error?.status]
    .find(value=>typeof value==='string'&&/^[A-Z][A-Z_]{2,63}$/.test(value));
+  if(code==='INSUFFICIENT_PERMISSION'||code==='PERMISSION_DENIED'){
+   const principal=JSON.parse(process.env.CORA_GOOGLE_SERVICE_ACCOUNT_JSON).client_email;
+   stop('Consulta recusada no projeto meu-cora-519100. Verifique no IAM a permissão firebaseauth.users.get para '+principal+' ('+code+').');
+  }
   stop('Firebase recusou a consulta da conta do aluno (HTTP '+lookup.status+(code?' · '+code:'')+').');
  }
  const account=(await lookup.json()).users?.[0];
