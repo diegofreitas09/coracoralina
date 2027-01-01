@@ -118,7 +118,7 @@
       for(const student of result.students){
         const section=document.createElement('section');
         section.className='mc-student-agenda';results.insertBefore(section,change);
-        void import('./teacher-portraits.mjs?v=photo2').then(m=>m.familySchedule(section,student)).catch(()=>{});
+
         if(student.profile==='Aluno'){
          const profile=document.createElement('div');section.after(profile);
          const studentApi=(action,body={})=>api(action,{...body,email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id});
@@ -141,12 +141,14 @@
          const panel=document.createElement('div'),button=document.createElement('button');
          button.type='button';button.className='mc-area-tile';panel.className='mc-agenda-pane';
          const paths=['M4 4h6l2 2 2-2h6v15h-6l-2 2-2-2H4z M12 6v15','M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18','M3 5h18v12H9l-5 4v-4H3z M7 9h10 M7 13h7','M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6','M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4'];
-         button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[panels.length]+'"/></svg></span><span>'+safe(label)+'</span><small>'+total+'</small>';
+         button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[({'Atividades por dia':0,'Horário semanal':1,'Calendário escolar':1,'Avisos':2,'Roteiros':3,'Lembretes':4})[label]]+'"/></svg></span><span>'+safe(label)+'</span><small>'+total+'</small>';
          const first=panels.length===0;button.setAttribute('aria-pressed',String(first));panel.hidden=!first;
          button.onclick=()=>{for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
          navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
         }
         const activityPanel=addPanel('Atividades por dia',days.length);
+        const weekly=addPanel('Horário semanal',student.schedule?.lessons?.length||0);
+        void import('./teacher-portraits.mjs?v=week3').then(m=>m.familySchedule(weekly,student)).catch(()=>{weekly.textContent='Não foi possível carregar a grade semanal.';});
         const calendar=student.calendar||[],calendarPanel=addPanel('Calendário escolar',calendar.length);
         const dateLabel=d=>d.split('-').reverse().join('/');
         for(const group of ['Avaliações','Feriados e recessos','Eventos e datas comemorativas']){
