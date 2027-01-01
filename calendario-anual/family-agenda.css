@@ -28,3 +28,13 @@
 .mc-agenda-pane>small{color:var(--muted)}
 #cpFamilyResults>form,#cpFamilyResults>section+div{padding:14px 16px;background:var(--paper);border:1px solid var(--edge);border-radius:14px}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.mc-area-tile{transition:transform .15s}.mc-area-tile:hover{transform:translateY(-2px)}}
+
+.mc-portrait-card,.mc-device-card,.mc-week-card{color:var(--ink,#183852);background:var(--paper,#fffdf8);border:1px solid var(--edge,#cbd6da);border-radius:16px;padding:16px;line-height:1.5}
+.mc-portrait-card summary,.mc-week-card summary{cursor:pointer;font-weight:700;min-height:32px}
+.mc-portrait-frame{width:78px;aspect-ratio:3/4;border-radius:12px;overflow:hidden;display:grid;place-items:center;background:#e7edf0;color:#42627b;border:1px solid #afc0cd;margin:12px 0}
+.mc-portrait-frame img,.mc-portrait-frame svg{width:100%;height:100%;object-fit:cover}
+.mc-portrait-card button,.mc-device-card button,#cpFamilyResults .mc-notify{display:inline-flex;gap:8px;align-items:center;background:#163b56;color:white;font:650 .92rem/1.3 system-ui;border:0;border-radius:12px;min-height:44px;padding:10px 14px;margin:4px 6px 4px 0;cursor:pointer;box-shadow:0 3px 7px #10263922}
+.mc-portrait-card button[hidden]{display:none}.mc-portrait-card button:disabled{opacity:.6}
+.mc-portrait-card button:first-of-type,.mc-device-card button{background:#f0cb78;color:#153449}
+.mc-device-card h3{margin:0;font:650 1.1rem system-ui}.mc-device-card p{margin:5px 0 10px}.mc-week-card{margin:12px}.mc-week-card article{display:grid;gap:3px;padding:10px;border-top:1px solid var(--edge,#ccd5de)}.mc-week-card article img{border-radius:8px}
+[data-cora-theme=dark] .mc-portrait-card{background:#182e43;color:#f5f2e9;border-color:#40566a}
