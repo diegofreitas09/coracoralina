@@ -1,3 +1,4 @@
+import {accessDashboard} from './lib/cora-access-dashboard.mjs';
 import {familyCalendar} from './lib/cora-family-calendar.mjs';
 import {registerStudentDevice} from './lib/cora-student-push.mjs';
 import {updateEnrollment,issueStudentPassword,familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
@@ -327,6 +328,14 @@ export default async function handler(request,context){
   try{const result=await teacherPortrait(member,request);return answer(result,result.status||200,{'Cache-Control':'no-store'});}
   catch{return answer({error:'Não foi possível acessar a foto.'},500);}
  }
+ if(action==='access-dashboard'){
+  if(role!=='gestao'||request.method!=='GET')return answer({error:'Área restrita à Gestão.'},403);
+  try{
+   const [[students],events,team]=await Promise.all([readFamilyAgendaRows(),familyAccessRows(),listEmployees()]);
+   const teachers=team.members.filter(m=>m.profile==='Professor'&&!isDemoTeacher(m));
+   return answer(accessDashboard(students,events,teachers,url.searchParams.get('year')),200,{'Cache-Control':'no-store'});
+  }catch{return answer({error:'Não foi possível consultar os registros de acesso.'},503);}
+ }
  if(action==='family-management'){
   if(role!=='gestao')return answer({error:'Área restrita à Gestão.'},403);
   if(!process.env.CORA_GOOGLE_SERVICE_ACCOUNT_JSON?.trim())return answer({error:"A integração com o Google Sheets ainda não foi configurada no servidor do Meu Cora. Configure CORA_GOOGLE_SERVICE_ACCOUNT_JSON no Netlify e conceda à conta de serviço acesso de edição à planilha da Agenda."},503);
@@ -342,7 +351,7 @@ export default async function handler(request,context){
    }
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json(),id=crypto.randomUUID(),stamp=new Date().toISOString();
-   if(['student-password','enrollment-status','enrollment-class'].includes(input.operation)){
+   if(['student-first-access','student-password','enrollment-status','enrollment-class'].includes(input.operation)){
     const matches=roster.filter(s=>s[0]===input.studentId);
     if(matches.length!==1)return answer({error:'Matrícula não identificada.'},409);
     const student=matches[0],index=students.indexOf(student);
@@ -356,7 +365,8 @@ export default async function handler(request,context){
     }
     if(!['ativo','confirmado','rematrícula confirmada'].includes(String(student[7]).trim().toLowerCase()))return answer({error:'Ative a matrícula antes de emitir o acesso.'},409);
     if(roster.some(s=>s!==student&&String(s[3]).toLowerCase()===String(student[3]).toLowerCase()))return answer({error:'Login duplicado na turma ou no ano. Confira o cadastro.'},409);
-    try{return answer({password:await issueStudentPassword(student,index)},200,{'Cache-Control':'no-store'});}
+    if(input.operation==='student-first-access'&&student[6])return answer({error:'Acesso já emitido.'},409);
+    try{return answer({password:await issueStudentPassword(student,index,input.operation==='student-first-access')},200,{'Cache-Control':'no-store'});}
     catch{return answer({error:'Confira o login, o vínculo e a permissão da conta de serviço no Firebase.'},503);}
    }
    const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
