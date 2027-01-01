@@ -3,6 +3,7 @@
  */
 (() => {
  'use strict';
+ const materials=()=>import('./lesson-materials.mjs');
  const API='/calendario-anual/api', $=s=>document.querySelector(s);
  const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
  const TEACHER_LINKS=Object.freeze({roteiros:'https://docs.google.com/spreadsheets/d/1Jiy-g9kC7BJ6lR5Hh5cfgBJSAHmdZDS2BwjqIr0WOOc/edit?usp=sharing',gestor:'https://escola.computex.com.br/escola619/index2.php',classroom:'https://classroom.google.com/',sae:'https://sae.digital/'});
@@ -102,39 +103,86 @@
       $('#cpFamilyStatus').textContent='Agenda escolar';
       const results=$('#cpFamilyResults');
       results.innerHTML='<nav aria-label="Serviços da escola"><a href="https://app.sae.digital/" target="_blank" rel="noopener noreferrer">AVA SAE Digital</a> · <a href="https://meu.isaac.com.br/" target="_blank" rel="noopener noreferrer">Meu Arco · Financeiro</a></nav>';
+      const change=document.createElement('form');
+      change.innerHTML='<details><summary>Alterar minha senha</summary><label>Nova senha <input type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button type="submit">Salvar senha</button></details>';
+      results.append(change);
+      change.onsubmit=async e=>{
+       e.preventDefault();const button=change.querySelector('button');button.disabled=true;
+       try{await api('family-change-password',{email:$('#cpFamilyEmail').value,token:result.token,newPassword:change.querySelector('input').value});
+        if(seq===familyRequest){clearFamily();$('#cpFamilyStatus').textContent='Senha alterada. Entre com a nova senha.';}
+       }catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}finally{button.disabled=false;}
+      };
       for(const student of result.students){
         const section=document.createElement('section');
         results.append(section);
         void import('./teacher-portraits.mjs').then(m=>m.familySchedule(section,student)).catch(()=>{});
+        if(student.profile==='Aluno'){
+         const profile=document.createElement('div');section.after(profile);
+         const studentApi=(action,body={})=>api(action,{...body,email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id});
+         void import('./teacher-portraits.mjs').then(m=>m.mountProfile(profile,(_,body)=>studentApi('student-photo',body),true)).catch(()=>{});
+         const notify=document.createElement('button');notify.type='button';notify.textContent='Ativar lembrete das aulas no celular';profile.append(notify);
+         notify.onclick=async()=>{try{
+          if(!('Notification' in window)||!('serviceWorker' in navigator)||await Notification.requestPermission()!=='granted')throw Error('Ative as notificações deste aplicativo no aparelho.');
+          const {publicKey}=await studentApi('student-push'),reg=await navigator.serviceWorker.ready;
+          const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8(publicKey)});
+          await studentApi('student-push',{subscription:sub.toJSON()});notify.textContent='Lembrete ativado neste aparelho';
+         }catch(e){$('#cpFamilyStatus').textContent=e.message;}};
+        }
         const activities=student.posts.filter(p=>['classe','casa'].includes(p.kind));
         const days=[...new Set(activities.map(p=>p.date||'Sem data'))].sort().reverse();
         section.innerHTML='<h2>'+safe(student.name)+' · '+safe(student.className)+'</h2>';
         const track=(event,item)=>api('family-event',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,event,item}).catch(()=>{if(seq===familyRequest)$('#cpFamilyStatus').textContent='Não foi possível registrar esta ação. Atualize o acesso para continuar o acompanhamento.';});
+        const navigation=document.createElement('nav');navigation.setAttribute('aria-label','Agenda de '+student.name);section.append(navigation);
+        const panels=[];
+        function addPanel(label,total){
+         const panel=document.createElement('div'),button=document.createElement('button');
+         button.type='button';button.className='cp-btn soft';button.textContent=label+' ('+total+')';
+         const first=panels.length===0;button.setAttribute('aria-pressed',String(first));panel.hidden=!first;
+         button.onclick=()=>{for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
+         navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
+        }
+        const activityPanel=addPanel('Atividades por dia',days.length);
+        const calendar=student.calendar||[],calendarPanel=addPanel('Calendário escolar',calendar.length);
+        const dateLabel=d=>d.split('-').reverse().join('/');
+        for(const group of ['Avaliações','Feriados e recessos','Eventos e datas comemorativas']){
+         const list=calendar.filter(e=>e.group===group),details=document.createElement('details'),summary=document.createElement('summary');
+         summary.textContent=group+' ('+list.length+')';details.append(summary);calendarPanel.append(details);
+         const groups=group==='Avaliações'?[1,2,3,4,null]:[null];
+         for(const stage of groups){
+          const entries=list.filter(e=>group!=='Avaliações'||(e.stage||null)===stage);
+          if(group==='Avaliações'&&(stage||entries.length)){const h=document.createElement('h4');h.textContent=stage?stage+'ª etapa':'Outras avaliações';details.append(h);}
+          if(!entries.length){if(stage||group!=='Avaliações'){const empty=document.createElement('p');empty.textContent='Nenhuma data publicada.';details.append(empty);}continue;}
+          for(const e of entries){const row=document.createElement('p');row.textContent=e.title+' · '+(e.dates.length?e.dates.map(dateLabel).join(', '):dateLabel(e.start)+(e.end!==e.start?' a '+dateLabel(e.end):''))+(e.operation?' · '+e.operation:'');details.append(row);}
+         }
+        }
+        const footnote=document.createElement('small');footnote.textContent='* As datas podem sofrer alterações durante o ano letivo.';calendarPanel.append(footnote);
         for(const [kind,label] of [['aviso','Avisos'],['roteiro','Roteiros'],['lembrete','Lembretes']]){
          const items=student.posts.filter(p=>p.kind===kind);
-         if(!items.length)continue;
-         const heading=document.createElement('h3');heading.textContent=label;section.append(heading);
+         const categoryPanel=addPanel(label,items.length);
+         if(!items.length){categoryPanel.textContent='Nenhuma publicação nesta seção.';continue;}
+         const heading=document.createElement('h3');heading.textContent=label;categoryPanel.append(heading);
          for(const item of items){
           const details=document.createElement('details'),summary=document.createElement('summary'),text=document.createElement('p');
-          summary.textContent=item.title;text.textContent=item.text;text.style.whiteSpace='pre-wrap';details.append(summary,text);
+          summary.textContent=item.title;text.textContent=(item.id.startsWith('aulas-amanha-')?'Olá, '+student.name.split(' ')[0]+'! Tudo bem?\n':'')+item.text;text.style.whiteSpace='pre-wrap';details.append(summary,text);
           details.ontoggle=()=>{if(details.open)void track({aviso:'aviso_lido',roteiro:'roteiro_aberto',lembrete:'lembrete_aberto'}[kind],item.id);};
           if(kind==='roteiro'){
            const download=document.createElement('button');download.type='button';download.textContent='Baixar roteiro (.txt)';
            download.onclick=()=>{const url=URL.createObjectURL(new Blob([item.title+'\n\n'+item.text],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='roteiro.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);void track('roteiro_download_solicitado',item.id);};details.append(download);
           }
-          section.append(details);
+          categoryPanel.append(details);
          }
         }
-        if(!days.length){section.insertAdjacentHTML('beforeend','<p>Nenhuma atividade publicada para este aluno.</p>');continue;}
+        if(!days.length){activityPanel.insertAdjacentHTML('beforeend','<p>Nenhuma atividade publicada para este aluno.</p>');continue;}
         const label=document.createElement('label');label.textContent='Dia das atividades ';
         const select=document.createElement('select');days.forEach(day=>select.add(new Option(day,day)));
-        label.append(select);section.append(label);
-        const content=document.createElement('div');section.append(content);
-        const display=()=>{content.innerHTML=activities.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');};
-        const open=document.createElement('button');open.type='button';open.className='cp-btn';open.textContent='Abrir atividades do dia';section.insertBefore(open,content);
+        label.append(select);activityPanel.append(label);
+        const content=document.createElement('div');activityPanel.append(content);
+        const attachmentUi=await materials();
+        const display=()=>{const daily=activities.filter(p=>(p.date||'Sem data')===select.value);content.innerHTML=daily.map(p=>'<article class="mc-task mc-'+(p.kind==='casa'?'casa':'classe')+'"><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');daily.forEach((p,i)=>attachmentUi.addDownloads(content.children[i],p.files,(fileId,index)=>api('family-file',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,postId:p.id,fileId,index})));};
+        const open=document.createElement('button');open.type='button';open.className='cp-btn';open.textContent='Abrir atividades do dia';activityPanel.insertBefore(open,content);
         open.onclick=()=>{display();print.hidden=false;void track('atividades',select.value);};
         select.onchange=()=>{content.replaceChildren();print.hidden=true;};
-        const print=document.createElement('button');print.className='cp-btn soft';print.hidden=true;print.textContent='Imprimir ou salvar o dia em PDF';section.append(print);
+        const print=document.createElement('button');print.className='cp-btn soft';print.hidden=true;print.textContent='Imprimir ou salvar o dia em PDF';activityPanel.append(print);
         print.onclick=()=>{
           const page=window.open('','_blank');
           if(!page){$('#cpFamilyStatus').textContent='Permita a abertura da janela de impressão neste navegador.';return;}
@@ -143,12 +191,7 @@
       }
     }catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
   };
-  $('#cpFamilyReset').onclick=async()=>{
-    if(!$('#cpFamilyEmail').reportValidity())return;
-    const seq=++familyRequest;
-    try{await api('family-reset',{email:$('#cpFamilyEmail').value});if(seq===familyRequest)$('#cpFamilyStatus').textContent='Se a conta estiver cadastrada, confira o e-mail de redefinição.';}
-    catch(err){if(seq===familyRequest)$('#cpFamilyStatus').textContent=err.message;}
-  };
+  $('#cpFamilyReset').onclick=()=>{$('#cpFamilyStatus').textContent='Peça à coordenação uma nova senha do Meu Cora.';};
   showArea(error ? 'school' : '');
   root.querySelectorAll('[data-cp-role]').forEach(b=>b.onclick=()=>{chosen=b.dataset.cpRole;root.querySelectorAll('[data-cp-role]').forEach(x=>x.classList.toggle('active',x===b));$('#cpRoleLabel').textContent=chosen==='gestao'?'Gestão':'Equipe Pedagógica';$('#cpEmailWrap').hidden=chosen==='gestao';$('#cpLegacyWrap').hidden=chosen==='gestao'||individualRequired;$('#cpUseLegacy').checked=false;$('#cpFirstAccessWrap').hidden=chosen==='gestao';$('#cpForgotWrap').hidden=chosen==='gestao';$('#cpEmail').required=chosen==='equipe';(chosen==='equipe'?$('#cpEmail'):$('#cpPassword')).focus()});
   $('#cpUseLegacy').onchange=()=>{const collective=$('#cpUseLegacy').checked;$('#cpEmailWrap').hidden=collective;$('#cpEmail').required=!collective};
@@ -243,11 +286,13 @@
  }
 
 
- async function openFamilyManagement(){
+ async function openFamilyManagement(mode='students',selectedYear=year){
   const dialog=document.createElement('dialog');dialog.style.cssText='width:min(94vw,58rem);max-height:86vh;overflow:auto;padding:24px;border:1px solid #acc1d3;border-radius:16px';
-  dialog.innerHTML='<button class="cp-btn soft" data-close>Fechar</button><h2>Família · acompanhamento</h2><p role="status"></p><div data-content></div>';
+  dialog.innerHTML='<button class="cp-btn soft" data-close>Fechar</button><h2>'+ (mode==='notices'?'Comunicados às famílias':'Alunos e cartões de acesso') +'</h2><p role="status"></p><div data-content></div>';
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
-  const state=dialog.querySelector('[role=status]'),area=dialog.querySelector('[data-content]'),selectedYear=year;
+  const state=dialog.querySelector('[role=status]'),area=dialog.querySelector('[data-content]');
+  const session=new Map();dialog.addEventListener('close',()=>session.clear());
+  const cards=await import('./access-cards.mjs');
   const call=input=>api('family-management',input,'year='+selectedYear);
   const names={login:'Entrada na plataforma',atividades:'Abertura das atividades do dia',aviso_lido:'Aviso aberto',roteiro_aberto:'Roteiro visualizado',roteiro_download_solicitado:'Download solicitado',lembrete_aberto:'Lembrete aberto'};
   const time=v=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'medium'}).format(new Date(v));
@@ -259,7 +304,12 @@
     const classNames=[...new Set(data.students.map(s=>s.className))].sort();
     area.innerHTML='<details><summary>Publicar para a família</summary><form class="cp-auth"><label>Tipo<select name="kind"><option value="aviso">Aviso</option><option value="roteiro">Roteiro em texto</option><option value="lembrete">Lembrete</option></select></label><label>Turma<select name="className">'+classNames.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Título<input name="title" required maxlength="150"></label><label>Conteúdo<textarea name="text" required maxlength="8000"></textarea></label><button class="cp-btn">Publicar para a turma</button></form></details><label>Turma <select data-class></select></label> <label>Aluno <select data-student></select></label><section data-report></section>';
     const form=area.querySelector('form');form.onsubmit=async e=>{e.preventDefault();form.querySelector('button').disabled=true;try{await call(Object.fromEntries(new FormData(form)));await load();state.textContent='Publicado para a turma.';}catch(err){state.textContent=err.message;form.querySelector('button').disabled=false;}};
+    const composer=form.closest('details');
+    if(mode==='notices'){area.replaceChildren(composer);composer.open=true;return;}
+    composer.remove();
     const cls=area.querySelector('[data-class]'),sel=area.querySelector('[data-student]'),report=area.querySelector('[data-report]');
+    const onIssued=(student,password)=>{session.set(student.id,password);student.issued=true;};
+    cards.mountBatch(area,data.students,selectedYear,call,session,onIssued);
     classNames.forEach(c=>cls.add(new Option(c,c)));
     function draw(){
      const student=data.students.find(s=>s.id===sel.value);if(!student)return;
@@ -267,6 +317,40 @@
      const own=events.filter(e=>e.profile==='Aluno'),logins=own.filter(e=>e.event==='login'),views=own.filter(e=>['atividades','aviso_lido','roteiro_aberto','lembrete_aberto'].includes(e.event));
      const audience=data.posts.filter(p=>p.audience.includes(student.id));
      report.innerHTML='<h3>'+safe(student.name)+'</h3><p>'+safe(student.email)+' · '+safe(student.status)+'</p><p>Responsáveis: '+(student.contacts.map(c=>safe(c.email)+' ('+safe(c.status)+')').join(', ')||'Sem vínculo cadastrado')+'</p><p>Último login do aluno: '+(logins[0]?time(logins[0].time):'sem registro')+' · Total: '+logins.length+'</p><p>Última visualização do aluno: '+(views[0]?time(views[0].time):'sem registro')+'</p><h4>Atividades por dia</h4>';
+     const reset=document.createElement('button'),credential=document.createElement('div');
+     reset.type='button';reset.className='cp-btn soft';reset.textContent=student.issued?'Redefinir senha e gerar cartão':'Gerar primeiro acesso e cartão';
+     reset.onclick=async()=>{
+      if(!confirm('Gerar nova senha para '+student.name+' ('+student.email+')?'))return;
+      reset.disabled=true;credential.textContent='';
+      try{const result=await call({operation:student.issued?'student-password':'student-first-access',studentId:student.id});
+       onIssued(student,result.password);draw();
+      }catch(err){credential.textContent=err.message;}finally{reset.disabled=false;}
+     };
+     const statusButton=document.createElement('button'),move=document.createElement('button'),destination=document.createElement('select');
+     const inactive=String(student.status).toLowerCase()==='inativo';
+     reset.disabled=inactive;statusButton.type=move.type='button';statusButton.className=move.className='cp-btn soft';
+     statusButton.textContent=inactive?'Ativar acesso':'Inativar acesso';
+     const changingTo=statusButton.textContent==='Ativar acesso'?'Ativo':'Inativo';
+     const update=async(button,operation,fields)=>{button.disabled=true;try{await call({operation,studentId:student.id,...fields});if(fields.status==='Inativo')session.delete(student.id);await load();}catch(e){state.textContent=e.message;button.disabled=false;}};
+     statusButton.onclick=()=>{if(confirm(statusButton.textContent+' de '+student.name+'?'))void update(statusButton,'enrollment-status',{status:changingTo});};
+     destination.setAttribute('aria-label','Turma de destino');classNames.filter(Boolean).forEach(c=>destination.add(new Option(c,c)));destination.value=student.className;
+     move.textContent='Alterar turma';move.onclick=()=>{if(destination.value!==student.className&&confirm('Transferir '+student.name+' para '+destination.value+'?'))void update(move,'enrollment-class',{className:destination.value});};
+     report.append(statusButton,destination,move);
+     report.append(reset,credential);
+     if(session.has(student.id)&&!inactive){
+      const print=document.createElement('button');print.type='button';print.className='cp-btn';print.textContent='Imprimir acesso individual';
+      print.onclick=()=>{try{cards.printCards([{student,password:session.get(student.id)}],selectedYear);}catch(e){state.textContent=e.message;}};
+      const reveal=document.createElement('button'),secret=document.createElement('code');
+      reveal.type='button';reveal.className='cp-btn soft';reveal.textContent='Mostrar senha emitida';
+      reveal.setAttribute('aria-expanded','false');
+      reveal.onclick=()=>{
+       const show=reveal.getAttribute('aria-expanded')==='false';
+       secret.textContent=show?session.get(student.id)||'':'';
+       reveal.setAttribute('aria-expanded',String(show));
+       reveal.textContent=show?'Ocultar senha':'Mostrar senha emitida';
+      };
+      credential.append(reveal,secret,print);
+     }
      const days=new Set([...audience.filter(p=>['aula','classe','casa'].includes(p.kind)).map(p=>p.date),...events.filter(e=>e.event==='atividades').map(e=>e.item)]);
      for(const day of [...days].sort().reverse()){const list=events.filter(e=>e.event==='atividades'&&e.item===day);report.insertAdjacentHTML('beforeend','<p>'+safe(day)+' · Aluno: '+list.filter(e=>e.profile==='Aluno').length+' · Responsável: '+list.filter(e=>e.profile==='Responsável').length+'</p>');}
      report.insertAdjacentHTML('beforeend','<h4>Publicações destinadas ao aluno</h4>');
@@ -288,12 +372,12 @@
    }catch(e){state.textContent=e.message;}
   }await load();
  }
- function openSchoolAgenda(){
+ function openSchoolAgenda(options){
   const dialog=document.createElement('dialog');
-  dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
-  dialog.innerHTML='<button type="button" class="cp-btn soft" data-close>Fechar</button><h2>Agenda das famílias</h2><p data-status role="status"></p><div data-body></div>';
+  dialog.className='mc-agenda';dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
+  dialog.innerHTML='<button type="button" class="cp-btn soft" data-close>Fechar</button><h2>'+(role==='gestao'?'Revisão das atividades':'Minhas atividades')+'</h2><p data-status role="status"></p><div data-body></div>';
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
-  const status=dialog.querySelector('[data-status]'),body=dialog.querySelector('[data-body]'),managerView=role==='gestao',selectedYear=year;
+  const status=dialog.querySelector('[data-status]'),body=dialog.querySelector('[data-body]'),managerView=role==='gestao',selectedYear=options?.schoolYear||year;
   const call=input=>api('school-agenda',input,'year='+selectedYear);
   async function refreshAgenda(){
    status.textContent='Carregando a agenda de '+selectedYear+'…';
@@ -303,43 +387,81 @@
     body.innerHTML='';
     const chosen=new Map();
     const dateNow=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Fortaleza'}).format(new Date());
-    function editor(post=null,batch=false){
+    async function editor(post=null,batch=false){
+     const tools=await materials();
      body.querySelector('.mc-lesson-form')?.remove();
      const form=document.createElement('form');form.className='cp-auth mc-lesson-form';
      const field=(label,name,type,value='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(value)+'" '+attrs+'></label>';
+     const taskBlock=(kind,label,name,linkName,text,url)=>'<fieldset class="mc-task mc-'+kind+'" data-material-kind="'+kind+'"><legend>'+label+'</legend><label>Orientações<textarea name="'+name+'" maxlength="8000" placeholder="Escreva as orientações para a turma">'+safe(text||'')+'</textarea></label>'+field('Link complementar',linkName,'url',url)+'<label class="mc-picker">Anexar arquivos <small>PDF ou PNG · até 15 MB por arquivo</small><input type="file" accept=".pdf,.png,application/pdf,image/png" multiple></label><ul aria-label="Arquivos selecionados"></ul></fieldset>';
      form.innerHTML='<h3>'+(batch?'Reagendar aulas':post?'Editar aula':'Nova aula')+'</h3>'+
       field('Data da aula','date','date',post?.date||dateNow,'required')+
       (batch?'':'<label>Turma<select name="className">'+result.classes.map(c=>'<option '+(post?.className===c?'selected':'')+'>'+safe(c)+'</option>').join('')+'</select></label>'+
+       '<fieldset class="mc-audience" data-audience><legend>Destinatários</legend><div class="mc-audience-modes"><label><input type="radio" name="audienceMode" value="class" checked> Toda a turma</label><label><input type="radio" name="audienceMode" value="selected"> Alunos específicos</label></div><details><summary>Escolher alunos</summary><input type="search" aria-label="Buscar aluno" placeholder="Buscar por nome"><div><button type="button" data-all>Selecionar todos</button> <button type="button" data-none>Limpar seleção</button></div><ul></ul></details><small role="status"></small></fieldset>'+
        field('Disciplina','subject','text',post?.subject,'maxlength="100" required')+
        field('Título da aula','title','text',post?.title,'maxlength="150" required')+
        '<fieldset><legend>Horários da aula</legend>'+Array.from({length:10},(_,i)=>'<label style="display:inline-flex;gap:4px;margin:6px"><input type="checkbox" name="period" value="'+(i+1)+'" '+((post?.periods||'').split(',').includes(String(i+1))?'checked':'')+'>'+ (i+1)+'ª</label>').join('')+'</fieldset>'+
-       '<label>Atividade de classe<textarea name="text" maxlength="8000">'+safe(post?.text||'')+'</textarea></label>'+field('Link de classe ou arquivo no Drive','classUrl','url',post?.classUrl)+
-       '<label>Atividade de casa<textarea name="home" maxlength="8000">'+safe(post?.home||'')+'</textarea></label>'+field('Link de casa ou arquivo no Drive','homeUrl','url',post?.homeUrl))+
+       taskBlock('classe','Atividade de classe','text','classUrl',post?.text,post?.classUrl)+
+       taskBlock('casa','Atividade de casa','home','homeUrl',post?.home,post?.homeUrl))+
       '<label>Liberação para a família<select name="mode"><option value="now">Assim que aprovada</option><option value="later">Agendar data e hora</option></select></label>'+field('Data e hora · Fortaleza','release','datetime-local',post?.release?.slice(0,16))+
-      '<button class="cp-btn">'+(batch?'Confirmar reagendamento':post?'Salvar e enviar para revisão':'Enviar aula')+'</button>';
+      '<button class="cp-btn">'+(batch?'Confirmar reagendamento':post?'Salvar e enviar para revisão':'Enviar para aprovação')+'</button>'+
+      (!batch&&(!post||post.status==='rascunho')?'<button type="submit" value="draft" formnovalidate class="cp-btn soft">Salvar rascunho</button>':'');
+     const audience=batch?null:(await import('./lesson-audience.mjs')).mountAudience(form,result.roster,post?.audience);
+     const upload=tools.fileEditor(form,post?.files,api);
      body.prepend(form);const mode=form.elements.mode,release=form.elements.release;
      mode.value=post?.release?'later':'now';
      const toggle=()=>{release.required=mode.value==='later';release.parentElement.hidden=!release.required;};mode.onchange=toggle;toggle();
      form.onsubmit=async event=>{event.preventDefault();const fields=new FormData(form),items=batch?[...chosen.values()]:post?[{id:post.id,revision:post.revision}]:[];
       if(batch&&!items.length){status.textContent='Marque as aulas que deseja reagendar.';return;}
       const periods=fields.getAll('period').join(',');
-      if(!batch&&!periods){status.textContent='Marque pelo menos um horário de aula.';return;}
-      const btn=form.querySelector('button');btn.disabled=true;
-      try{await call({...Object.fromEntries(fields),periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':'lesson',items});await refreshAgenda();}
-      catch(e){status.textContent=e.message;btn.disabled=false;}
+      const draft=event.submitter?.value==='draft';
+      if(draft&&!String(fields.get('title')||'').trim()){status.textContent='Digite um título para localizar seu rascunho.';form.elements.title.focus();return;}
+      if(!batch&&!draft&&!periods){status.textContent='Marque pelo menos um horário de aula.';return;}
+      const buttons=form.querySelectorAll('button');for(const btn of buttons)btn.disabled=true;
+      form.inert=true;
+      try{const recipients=audience?.();const fileIds=batch?undefined:await upload(status);await call({...Object.fromEntries(fields),audience:recipients,fileIds,periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':draft?'draft':'lesson',items});await refreshAgenda();}
+      catch(e){status.textContent=e.message;for(const btn of buttons)btn.disabled=false;}finally{form.inert=false;}
      };
      form.scrollIntoView({block:'nearest'});form.elements.date.focus();
     }
     const button=(parent,label,fn)=>{const btn=document.createElement('button');btn.type='button';btn.className='cp-btn soft';btn.textContent=label;btn.onclick=fn;parent.append(btn);};
     if(!managerView&&result.classes.length){
-     button(body,'Nova aula',()=>editor());
+     button(body,'Fotos dos alunos das minhas turmas',async()=>{
+      try{const {students}=await api('class-portraits');body.querySelector('[data-class-photos]')?.remove();
+       const list=document.createElement('details');list.dataset.classPhotos='';list.open=true;
+       const summary=document.createElement('summary');summary.textContent='Alunos das minhas turmas · 2027';list.append(summary);
+       for(const s of students){const row=document.createElement('p');if(s.photo){const img=document.createElement('img');img.src=s.photo;img.width=45;img.height=60;img.alt='';row.append(img);}row.append(' '+s.name+' · '+s.className);list.append(row);}
+       body.prepend(list);
+      }catch(e){status.textContent=e.message;}
+     });
+     button(body,'Nova aula',()=>editor());body.lastElementChild.classList.add('mc-compose');
      button(body,'Reagendar selecionadas',()=>{if(chosen.size)editor(null,true);else status.textContent='Selecione ao menos uma aula.';});
     }else if(!result.classes.length){const msg=document.createElement('p');msg.textContent='Ainda não há alunos com matrícula confirmada neste ano.';body.append(msg);}
     if(!result.posts.length){const msg=document.createElement('p');msg.textContent='Nenhuma aula registrada.';body.append(msg);}
+    const labels={rascunho:'Rascunho',enviada:'Aguardando aprovação',agendada:'Agendada',publicada:'Publicada'};
+    const filters=document.createElement('div'),cards=[];
+    const byClass=document.createElement('select'),byStatus=document.createElement('select'),count=document.createElement('p');
+    for(const [select,label,all,options] of [[byClass,'Turma','Todas as turmas',[...new Set(result.posts.map(p=>p.className))].map(c=>[c,c])],[byStatus,'Situação','Todas as situações',[...new Set(result.posts.map(p=>p.status))].map(v=>[v,labels[v]||v])]]){
+     const wrap=document.createElement('label');wrap.textContent=label+' ';select.add(new Option(all,''));
+     for(const [value,title] of options)select.add(new Option(title,value));wrap.append(select);filters.append(wrap);
+    }
+    count.setAttribute('role','status');if(result.posts.length)body.append(filters,count);
+    const applyFilters=()=>{let visible=0;for(const {card,post} of cards){
+     card.hidden=!!((byClass.value&&post.className!==byClass.value)||(byStatus.value&&post.status!==byStatus.value));
+     if(!card.hidden)visible++;else{chosen.delete(post.id);const box=card.querySelector('input[type=checkbox]');if(box)box.checked=false;}
+    }count.textContent=visible?visible+' registro(s)':'Nenhuma publicação para os filtros escolhidos.';};
+    byClass.onchange=byStatus.onchange=applyFilters;
     for(const post of result.posts.slice().reverse()){
-     const card=document.createElement('article');body.append(card);
-     card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.date||'')+' · '+safe(post.className)+' · '+safe(post.subject)+(post.periods?' · Horários: '+safe(post.periods):'')+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p>'+(post.home?'<p>Casa: '+safe(post.home)+'</p>':'')+'<small>'+safe(post.status==='enviada'?'Aguardando aprovação':post.status==='publicada'?'Aula publicada':post.status)+' · '+post.recipients+' destinatários</small>';
+     const card=document.createElement('article');body.append(card);cards.push({card,post});
+     card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.date||'')+' · '+safe(post.className)+' · '+safe(post.subject)+(post.periods?' · Horários: '+safe(post.periods):'')+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p>'+(post.home?'<p>Casa: '+safe(post.home)+'</p>':'')+'<small>'+safe(labels[post.status]||post.status)+' · '+post.recipients+' destinatários</small>';
      for(const [label,url] of [['Material de classe',post.classUrl],['Material de casa',post.homeUrl]])if(/^https:\/\//i.test(url||'')){const link=document.createElement('a');link.href=url;link.textContent=label;link.target='_blank';link.rel='noopener noreferrer';card.append(' ',link);}
+     if(post.kind==='aula'){
+      const recipients=document.createElement('details'),heading=document.createElement('summary');
+      const picked=post.audience?.mode==='selected',ids=new Set(post.audience?.ids||[]);
+      heading.textContent=picked?'Destinatários · '+ids.size+' selecionado(s)':'Destinatários · Toda a turma';recipients.append(heading);
+      const names=result.roster.filter(s=>s.className===post.className&&(!picked||ids.has(s.id))).map(s=>s.name).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+      const text=document.createElement('p');text.textContent=names.join(', ')||'Sem matrícula atual nesta turma.';recipients.append(text);card.append(recipients);
+     }
+     (await materials()).addDownloads(card,post.files,(fileId,index)=>call({operation:'read-file',postId:post.id,fileId,index}));
      if(!managerView&&post.kind==='aula'){
       const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Selecionar '+post.title);card.prepend(check);check.onchange=()=>{if(check.checked)chosen.set(post.id,{id:post.id,revision:post.revision});else chosen.delete(post.id);};
       const menu=document.createElement('details');menu.innerHTML='<summary aria-label="Opções da aula">•••</summary>';card.append(menu);button(menu,'Editar aula',()=>editor(post));button(menu,'Reagendar aula',()=>{chosen.clear();for(const box of body.querySelectorAll('article input[type=checkbox]'))box.checked=false;check.checked=true;chosen.set(post.id,{id:post.id,revision:post.revision});editor(post,true);});
@@ -349,10 +471,12 @@
       approve.onclick=async()=>{approve.disabled=true;try{await call({operation:'publish',id:post.id});await refreshAgenda();}catch(e){status.textContent=e.message;approve.disabled=false;}};
      }
     }
+    applyFilters();
    }catch(e){status.textContent=e.message;}
   }
   refreshAgenda();
  }
+ let managementArea='family';
  function manager(){
   clearInterval(auditRefreshTimer);auditRefreshTimer=null;
   year=Number(window.CoraYears?.activeYear)||2026;
@@ -378,8 +502,22 @@
       <button id="cpLogout" class="cp-btn soft cp-manager-logout" title="Sair da Gestão" type="button">${adminIcon('log')}<span>Sair</span></button>
     </div>
     <div class="cp-manager-statusline"><span class="cp-status-indicator" aria-hidden="true"></span><span id="cpPubStatus" class="cp-status" role="status">Verificando a última publicação...</span></div>
-    <nav class="cp-manager-actions" aria-label="Ações da Gestão">
-      <button id="cpFamilyManagement" class="cp-btn cp-manager-secondary" type="button">Família · acompanhamento</button><button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
+    <nav class="mc-area-switch" aria-label="Áreas da Central de Gestão">
+      <button type="button" data-management-area="family" aria-controls="mcFamilyArea">Família</button>
+      <button type="button" data-management-area="team" aria-controls="mcTeamArea">Equipe</button>
+    </nav>
+    <section id="mcFamilyArea" aria-label="Gestão da Família">
+      <label class="mc-family-year">Ano letivo <select id="mcFamilyYear"></select></label>
+      <div class="mc-family-actions">
+       <button id="cpAgendaManager" type="button">Revisar atividades</button>
+       <button id="mcFamilyNotices" type="button">Comunicados, roteiros e lembretes</button>
+       <button id="cpFamilyManagement" type="button">Alunos e cartões de acesso</button>
+       <button id="cpOpenAccessDashboard" type="button">Acessos dos alunos</button>
+      </div>
+    </section>
+    <nav id="mcTeamArea" class="cp-manager-actions" aria-label="Gestão da Equipe">
+      <button id="mcTeacherDashboard" class="cp-btn cp-manager-secondary" type="button">Acessos dos professores</button>
+      <button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
       <button id="cpTogglePanel" class="cp-btn cp-manager-secondary" type="button">${adminIcon('bell')}<span>Publicações e alertas</span></button>
       <button id="cpPublishNow" class="cp-btn cp-manager-publish" type="button">${adminIcon('send')}<span>Publicar para equipe</span></button>
     </nav>
@@ -624,7 +762,24 @@
   });
   $('#cpManualManager').onclick=()=>window.CoraManual?.open();
   $('#cpTogglePanel').onclick=()=>$('#cpManagerPanel').classList.toggle('cp-hidden');
-  $('#cpFamilyManagement').onclick=openFamilyManagement;$('#cpAgendaManager').onclick=openSchoolAgenda;$('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
+  const familyYear=$('#mcFamilyYear');
+  const years=[...new Set([year,...availableYears,...Array.from($('#schoolYearSelect')?.options||[],o=>Number(o.value))])].filter(Number.isInteger).sort();
+  years.forEach(y=>familyYear.add(new Option(String(y),String(y))));familyYear.value=String(year);
+  const openAccess=(profile,y)=>import('./access-dashboard.mjs').then(m=>m.showDashboard(api,y,profile)).catch(e=>toast(e.message));
+  $('#cpOpenAccessDashboard').onclick=()=>openAccess('students',Number(familyYear.value));
+  $('#mcTeacherDashboard').onclick=()=>openAccess('teachers',year);
+  $('#cpFamilyManagement').onclick=()=>openFamilyManagement('students',Number(familyYear.value));
+  $('#mcFamilyNotices').onclick=()=>openFamilyManagement('notices',Number(familyYear.value));
+  $('#cpAgendaManager').onclick=()=>openSchoolAgenda({schoolYear:Number(familyYear.value)});
+  const bar=root.querySelector('.cp-manager-bar');
+  function selectArea(area){
+   managementArea=area;bar.dataset.area=area;
+   $('#mcFamilyArea').hidden=area!=='family';$('#mcTeamArea').hidden=area!=='team';
+   for(const entry of bar.querySelectorAll('[data-management-area]'))entry.setAttribute('aria-pressed',String(entry.dataset.managementArea===area));
+  }
+  for(const entry of bar.querySelectorAll('[data-management-area]'))entry.onclick=()=>selectArea(entry.dataset.managementArea);
+  selectArea(managementArea);
+  $('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
   $('#cpDefaultLead').onchange=()=>{leadDays=Number($('#cpDefaultLead').value)||3;localStorage.setItem('cora_default_lead_days_'+year,String(leadDays))};
   const addNoticeBtn=$('#cpAddNotice'),saveFeedback=$('#cpNoticeSaveFeedback');
   function setNoticeState(state=''){
@@ -964,7 +1119,7 @@
   $('#cpWelcomeEnablePush')?.addEventListener('click',enableLocalNotifications);
   $('#cpWelcomeInstallIOS')?.addEventListener('click',showAppInstallGuide);
  }
- async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><div id="cpTeacherPortrait"></div><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;void import('./teacher-portraits.mjs').then(m=>m.mountProfile($('#cpTeacherPortrait'),api)).catch(()=>{});$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
+ async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><div id="cpTeacherPortrait"></div><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;void import('./teacher-portraits.mjs').then(m=>m.mountProfile($('#cpTeacherPortrait'),api)).catch(()=>{});void api('teacher-tomorrow').then(({notice})=>{const host=$('#cpTeacherPortrait');if(notice&&host){const line=document.createElement('p');line.style.whiteSpace='pre-line';line.textContent=notice.body;host.prepend(line);}}).catch(()=>{});$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
  async function refresh(){try{const [result,identity]=await Promise.all([api('state',undefined,'year='+year),api('delivery-profile',undefined,'year='+year).catch(()=>({identified:false,statuses:{}}))]);teacherProfile=identity.identified?identity:null;availableYears=Array.isArray(result.availableYears)?result.availableYears:[2026];data=result.publication;
     const newNoticeIds=new Set(activeNotices().map(n=>String(n.id)));
     const knownIds=seenPublicationIds.get(year);

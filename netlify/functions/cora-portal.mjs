@@ -1,6 +1,11 @@
-import {familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
+import {readAudience,resolveAudience,recipientMatches} from './lib/cora-lesson-audience.mjs';
+import {uploadPart,decodeMaterials,lessonMaterials,materialPart} from './lib/cora-lesson-files.mjs';
+import {accessDashboard} from './lib/cora-access-dashboard.mjs';
+import {familyCalendar} from './lib/cora-family-calendar.mjs';
+import {registerStudentDevice} from './lib/cora-student-push.mjs';
+import {updateEnrollment,issueStudentPassword,familyAccessRows,recordFamilyEvents,publishFamilyItem,readFamilyAgendaRows,updateLessonRows,appendFamilyActivity,publishFamilyActivity} from './lib/cora-google-sheets-mirror.mjs';
 import {publishManualNotice,MANUAL_NOTICE_ID} from './lib/cora-manual-notice.mjs';
-import {teacherPortrait,classSchedule} from './lib/cora-portraits.mjs';
+import {teacherPortrait,classSchedule,studentPhotos,profilePhoto} from './lib/cora-portraits.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
@@ -191,7 +196,7 @@ export default async function handler(request,context){
  if(!configured())return answer({error:'Configuracao segura pendente: definir as tres variaveis CORA_* nas configuracoes protegidas do Netlify.',configured:false},503);
  if(!originAllowed(request))return answer({error:'Origem não autorizada'},403);
 
- if(['family-agenda','family-reset','family-event'].includes(action)){
+ if(['family-agenda','family-reset','family-event','family-change-password','student-photo','student-push','family-file'].includes(action)){
   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
   const key=process.env.CORA_FAMILY_FIREBASE_API_KEY;
   if(!key)return answer({error:'A escola ainda está configurando o acesso de famílias e alunos.'},503);
@@ -201,29 +206,56 @@ export default async function handler(request,context){
   try{
    const reset=action==='family-reset';
    const tracking=action==='family-event';
-   const method=tracking?'lookup':reset?'sendOobCode':'signInWithPassword';
+   const changing=action==='family-change-password';
+   const authenticatedAction=tracking||changing||action==='student-photo'||action==='student-push'||action==='family-file';
+   const method=authenticatedAction?'lookup':reset?'sendOobCode':'signInWithPassword';
    const identity=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
-    body:JSON.stringify(tracking?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
+    body:JSON.stringify(authenticatedAction?{idToken:input.token}:reset?{requestType:'PASSWORD_RESET',email}:{email,password:input.password,returnSecureToken:true})
    });
    if(reset)return identity.status>=500?answer({error:'Serviço indisponível.'},503):answer({ok:true});
    if(!identity.ok)return answer({error:'Acesso não autorizado. Confira seu cadastro e sua senha.'},401);
-   const auth=await identity.json(),user=tracking?auth.users?.[0]:auth;
-   if(!user)return answer({error:'Sessão expirada.'},401);
+   const auth=await identity.json(),user=authenticatedAction?auth.users?.[0]:auth;
+   if(!user||user.disabled===true)return answer({error:'Sessão expirada.'},401);
    const norm=value=>String(value||'').trim().toLowerCase();
    if(!user.localId||norm(user.email)!==email)return answer({error:'Acesso não autorizado.'},403);
    const [students,links,recipients,posts]=await readFamilyAgendaRows();
    const active=students.filter(s=>s[0]&&['ativo','confirmado'].includes(norm(s[7])));
    const children=active.filter(s=>(s[6]===user.localId&&norm(s[3])===email)||links.some(link=>link[0]===s[0]&&link[1]===user.localId&&norm(link[2])==='ativo'&&norm(link[3])===email));
    if(!children.length)return answer({error:'Nenhum aluno com acesso ativo vinculado a esta conta.'},403);
+   if(action==='student-photo'||action==='student-push'){
+    const student=children.find(s=>s[0]===input.studentId&&s[6]===user.localId&&norm(s[3])===email);
+    if(!student)return answer({error:'Acesso exclusivo do aluno.'},403);
+    if(action==='student-push'){
+     if(!input.subscription)return answer({publicKey:vapidKeys().publicKey});
+     await registerStudentDevice(user.localId,input.subscription);return answer({ok:true});
+    }
+    const photoRequest=input.photo===undefined?new Request(request.url):new Request(request.url,{method:'POST',headers:{'x-cora-request':'portal'},body:JSON.stringify({photo:input.photo})});
+    const response=await profilePhoto(studentPhotos(),user.localId,photoRequest);return answer(response,response.status||200,{'Cache-Control':'no-store'});
+   }
+   if(changing){
+    if(typeof input.newPassword!=='string'||input.newPassword.length<8||input.newPassword.length>128)return answer({error:'Use uma senha de 8 a 128 caracteres.'},400);
+    const updated=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:update?key='+encodeURIComponent(key),{
+     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
+     body:JSON.stringify({idToken:input.token,password:input.newPassword,returnSecureToken:false})
+    });
+    return updated.ok?answer({ok:true}):answer({error:'Entre novamente e confira os requisitos da senha.'},400);
+   }
    const accounts=children.map(s=>{
-    const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
-    return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
+    const deliveries=recipients.filter(r=>r[2]===s[0]);
+    return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>deliveries.some(r=>recipientMatches(r,p))&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
       const base={id:p[0],title:p[6],periods:p[12]||'',subject:p[3],date:p[8]||String(p[11]).slice(0,10)};
-      return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15]},{...base,kind:'casa',text:p[13],url:p[16]}].filter(item=>item.text||item.url):[{...base,kind:p[5],text:p[7]}];
+      return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15],files:decodeMaterials(p[19]).filter(f=>f.kind==='classe')},{...base,kind:'casa',text:p[13],url:p[16],files:decodeMaterials(p[19]).filter(f=>f.kind==='casa')}].filter(item=>item.text||item.url||item.files?.length):[{...base,kind:p[5],text:p[7]}];
     })};
    });
    const now=new Date().toISOString(), makeRow=(student,event,item)=>[crypto.randomUUID(),now,user.localId,student.profile,student.id,student.className,event,item||'',''];
+   if(action==='family-file'){
+    const student=accounts.find(a=>a.id===input.studentId);
+    const material=student?.posts.filter(p=>p.id===input.postId).flatMap(p=>p.files||[]).find(f=>f.id===input.fileId);
+    const part=await materialPart(material,input.index);if(!part)return answer({error:'Arquivo indisponível.'},403);
+    if(input.index===0)await recordFamilyEvents([makeRow(student,'download_solicitado',input.fileId)]);
+    return answer(part,200,{'Cache-Control':'no-store'});
+   }
    if(tracking){
     const student=accounts.find(s=>s.id===input.studentId);
     if(!student)return answer({error:'Aluno fora do vínculo.'},403);
@@ -232,6 +264,10 @@ export default async function handler(request,context){
       : item&&({aviso:['aviso_lido'],lembrete:['lembrete_aberto'],roteiro:['roteiro_aberto','roteiro_download_solicitado']}[item.kind]||[]).includes(event);
     if(!permitted)return answer({error:'Material indisponível.'},403);
     await recordFamilyEvents([makeRow(student,event,input.item)]);return answer({ok:true});
+   }
+   for(const schoolYear of new Set(children.map(s=>s[4]))){
+    const published=await getStore('cora-calendar-publications').get('published-'+schoolYear,{type:'json',consistency:'strong'});
+    accounts.forEach((a,i)=>{if(children[i][4]===schoolYear)a.calendar=familyCalendar(published,schoolYear,a.className);});
    }
    if(children.some(s=>s[4]==='2027')){
     try{
@@ -284,9 +320,30 @@ export default async function handler(request,context){
  if(!role)return answer({error:'Sessão expirada. Faça login.'},401);
 
 
+ if(action==='teacher-tomorrow'||action==='class-portraits'){
+  if(member?.profile!=='Professor'||request.method!=='GET')return answer({error:'Acesso exclusivo do professor.'},403);
+  if(action==='teacher-tomorrow'){
+   const notice=await getStore('cora-teacher-evening').get(member.id,{type:'json',consistency:'strong'});
+   return answer({notice:notice&&Date.now()<Date.parse(notice.date+'T23:59:59-03:00')?notice:null},200,{'Cache-Control':'no-store'});
+  }
+  const schedule=await horariosAction({role:'gestao',publishedOnly:true,request:new Request(request.url)});
+  const groups=new Set(schedule.groups.filter(g=>g.assignedId===member.id).map(g=>g.key));
+  const classes=new Set(schedule.lessons.filter(l=>groups.has(l.groupKey)).map(l=>schedule.classes[l.classId]));
+  const [rows]=await readFamilyAgendaRows();
+  const roster=rows.filter(s=>s[4]==='2027'&&classes.has(s[5])&&['ativo','confirmado','rematrícula confirmada'].includes(String(s[7]).toLowerCase()));
+  return answer({students:await Promise.all(roster.map(async s=>({name:s[2],className:s[5],photo:s[6]?await studentPhotos().get(s[6]):null})))},200,{'Cache-Control':'no-store'});
+ }
  if(action==='teacher-portrait'){
   try{const result=await teacherPortrait(member,request);return answer(result,result.status||200,{'Cache-Control':'no-store'});}
   catch{return answer({error:'Não foi possível acessar a foto.'},500);}
+ }
+ if(action==='access-dashboard'){
+  if(role!=='gestao'||request.method!=='GET')return answer({error:'Área restrita à Gestão.'},403);
+  try{
+   const [[students],events,team]=await Promise.all([readFamilyAgendaRows(),familyAccessRows(),listEmployees()]);
+   const teachers=team.members.filter(m=>m.profile==='Professor'&&!isDemoTeacher(m));
+   return answer(accessDashboard(students,events,teachers,url.searchParams.get('year')),200,{'Cache-Control':'no-store'});
+  }catch{return answer({error:'Não foi possível consultar os registros de acesso.'},503);}
  }
  if(action==='family-management'){
   if(role!=='gestao')return answer({error:'Área restrita à Gestão.'},403);
@@ -297,17 +354,39 @@ export default async function handler(request,context){
    const roster=students.filter(s=>s[0]&&s[4]===year);
    if(request.method==='GET'){
     const events=await familyAccessRows(), ids=new Set(roster.map(s=>s[0]));
-    return answer({students:roster.map(s=>({id:s[0],name:s[2],email:s[3],className:s[5],status:s[7],contacts:links.filter(l=>l[0]===s[0]).map(l=>({id:l[1],email:l[3],status:l[2]}))})),
+    return answer({students:roster.map(s=>({id:s[0],name:s[2],email:s[3],issued:Boolean(s[6]),className:s[5],status:s[7],contacts:links.filter(l=>l[0]===s[0]).map(l=>({id:l[1],email:l[3],status:l[2]}))})),
      events:events.filter(e=>ids.has(e[4])&&String(e[1]).startsWith(year)).map(e=>({time:e[1],user:e[2],profile:e[3],student:e[4],event:e[6],item:e[7]})),
-     posts:posts.filter(p=>p[1]===year&&p[9]==='publicada'&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).map(p=>({id:p[0],title:p[6],kind:p[5],text:p[7],date:p[8],home:p[13],className:p[2],audience:[...new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda'&&r[4]).map(r=>r[2]))]}))},200,{'Cache-Control':'no-store'});
+     posts:posts.filter(p=>p[1]===year&&p[9]==='publicada'&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).map(p=>({id:p[0],title:p[6],kind:p[5],text:p[7],date:p[8],home:p[13],className:p[2],audience:[...new Set(recipients.filter(r=>recipientMatches(r,p)).map(r=>r[2]))]}))},200,{'Cache-Control':'no-store'});
    }
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json(),id=crypto.randomUUID(),stamp=new Date().toISOString();
+   if(['student-first-access','student-password','enrollment-status','enrollment-class'].includes(input.operation)){
+    const matches=roster.filter(s=>s[0]===input.studentId);
+    if(matches.length!==1)return answer({error:'Matrícula não identificada.'},409);
+    const student=matches[0],index=students.indexOf(student);
+    if(input.operation==='enrollment-class'){
+     if(!roster.some(s=>s[5]===input.className&&s[5]))return answer({error:'Turma inválida.'},400);
+     await updateEnrollment(index,{F:input.className});return answer({ok:true});
+    }
+    if(input.operation==='enrollment-status'){
+     if(!['Ativo','Inativo'].includes(input.status))return answer({error:'Situação inválida.'},400);
+     await updateEnrollment(index,{H:input.status});return answer({ok:true});
+    }
+    if(!['ativo','confirmado','rematrícula confirmada'].includes(String(student[7]).trim().toLowerCase()))return answer({error:'Ative a matrícula antes de emitir o acesso.'},409);
+    if(roster.some(s=>s!==student&&String(s[3]).toLowerCase()===String(student[3]).toLowerCase()))return answer({error:'Login duplicado na turma ou no ano. Confira o cadastro.'},409);
+    if(input.operation==='student-first-access'&&student[6])return answer({error:'Acesso já emitido.'},409);
+    try{return answer({password:await issueStudentPassword(student,index,input.operation==='student-first-access')},200,{'Cache-Control':'no-store'});}
+    catch{return answer({error:'Confira o login, o vínculo e a permissão da conta de serviço no Firebase.'},503);}
+   }
    const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
    if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
    await publishFamilyItem([id,year,input.className,'','gestao',input.kind,input.title.trim(),input.text.trim(),stamp.slice(0,10),'publicada','Gestão',stamp],audience.map(s=>[id,'agenda',s[0],s[5],stamp]));
    return answer({ok:true});
   }catch(err){return answer({error:sheetsDiagnostic(err)},503)}
+ }
+ if(action==='upload-lesson-file'){
+  if(member?.profile!=='Professor'||request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Envio exclusivo do professor.'},403);
+  try{return answer(await uploadPart(member.id,await request.json()));}catch(e){return answer({error:e.message},400);}
  }
  if(action==='school-agenda'){
   const manager=role==='gestao';
@@ -317,13 +396,25 @@ export default async function handler(request,context){
   if(!Number.isInteger(year)||year<2026||year>2100)return answer({error:'Ano inválido.'},400);
   try{
    const [students,,recipients,posts]=await readFamilyAgendaRows();
-   const own=posts.filter(p=>p[1]===String(year)&&(manager||p[4]===member.id));
-   const eligible=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
-   const classes=[...new Set(eligible.map(s=>s[5]).filter(Boolean))].sort();
-   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
+   const own=posts.filter(p=>p[1]===String(year)&&(manager?p[9]!=='rascunho':p[4]===member.id));
+   const enrolled=students.filter(s=>s[0]&&s[4]===String(year)&&['ativo','confirmado','rematrícula confirmada'].includes(String(s[7]).trim().toLowerCase()));
+   let classes=[...new Set(enrolled.map(s=>s[5]).filter(Boolean))].sort();
+   // A grade publicada disponível nesta integração é exclusivamente a de 2027.
+   if(!manager&&member.profile==='Professor'&&year!==2027)classes=[];
+   if(!manager&&member.profile==='Professor'&&year===2027){
+    const timetable=await horariosAction({role:'gestao',publishedOnly:true,request:new Request(request.url)});
+    const ownGroups=new Set(timetable.groups.filter(g=>g.assignedId===member.id).map(g=>g.key));
+    const permitted=new Set(timetable.lessons.filter(l=>ownGroups.has(l.groupKey)).map(l=>timetable.classes[l.classId]));
+    classes=classes.filter(c=>permitted.has(c));
+   }
+   if(request.method==='GET')return answer({classes,roster:enrolled.filter(s=>classes.includes(s[5])).map(s=>({id:s[0],name:s[2],className:s[5]})),posts:own.map(p=>({id:p[0],audience:readAudience(p[20]),className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],files:decodeMaterials(p[19]),status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>recipientMatches(r,p)).map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json();
-   if(['lesson','reschedule'].includes(input.operation)&&!manager){
+   if(input.operation==='read-file'){
+    const post=own.find(p=>p[0]===input.postId),f=decodeMaterials(post?.[19]).find(f=>f.id===input.fileId);
+    const part=await materialPart(f,input.index);return part?answer(part,200,{'Cache-Control':'no-store'}):answer({error:'Arquivo indisponível.'},403);
+   }
+   if(['lesson','draft','reschedule'].includes(input.operation)&&!manager){
     const stamp=new Date().toISOString(), date=String(input.date||''), release=String(input.release||'');
     const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
     if(!validDate(date)||Number(date.slice(0,4))!==year)return answer({error:'Selecione uma data do ano letivo aberto.'},400);
@@ -333,9 +424,9 @@ export default async function handler(request,context){
     const changes=[];
     for(const item of selected){
      const index=posts.findIndex(p=>p[0]===item.id&&p[1]===String(year)&&p[4]===member.id&&p[5]==='aula');
-     if(index<0)return answer({error:'Aula indisponível.'},403);
+     if(index<0||!classes.includes(posts[index][2]))return answer({error:'Aula indisponível.'},403);
      if(posts[index][17]!==item.revision)return answer({error:'A aula foi alterada. Atualize o painel.'},409);
-     const row=Array.from({length:19},(_,i)=>posts[index][i]||'');
+     const row=Array.from({length:21},(_,i)=>posts[index][i]||'');
      row[8]=date;row[14]=release;row[17]=stamp;
      changes.push({index,row});
     }
@@ -346,10 +437,17 @@ export default async function handler(request,context){
     const clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():'';
     const validLink=v=>!v||typeof v==='string'&&v.length<=2048&&/^https:\/\//i.test(v);
     const subject=clean(input.subject,100),title=clean(input.title,150),lesson=clean(input.text,8000),home=clean(input.home,8000);
-    if(changes.length>1||!classes.includes(input.className)||!subject||!title||!/^\d{1,2}(,\d{1,2})*$/.test(input.periods)||!validLink(input.classUrl)||!validLink(input.homeUrl)||!(lesson||home||input.classUrl||input.homeUrl))return answer({error:'Confira os horários, a turma e as atividades.'},400);
-    const previous=changes[0]?.row;
-    if(previous&&input.className!==previous[2])return answer({error:'Crie uma nova aula para mudar de turma.'},400);
-    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,'enviada','','',input.periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp];
+    const draft=input.operation==='draft', previous=changes[0]?.row;
+    if(draft&&previous&&previous[9]!=='rascunho')return answer({error:'Somente rascunhos podem voltar ao editor privado.'},409);
+    const periods=String(input.periods||'');
+    if(changes.length>1||!classes.includes(input.className)||!title||!validLink(input.classUrl)||!validLink(input.homeUrl))return answer({error:'Confira o título, a turma e os materiais.'},400);
+    if(periods&&!/^(10|[1-9])(,(10|[1-9]))*$/.test(periods))return answer({error:'Horários inválidos.'},400);
+    let files;try{files=await lessonMaterials(member.id,input.fileIds,previous?.[19]);}catch(e){return answer({error:e.message},400);}
+    if(!draft&&(!subject||!periods||!(lesson||home||input.classUrl||input.homeUrl||files.length)))return answer({error:'Informe disciplina, horários e atividade para enviar à coordenação.'},400);
+    if(previous&&previous[9]!=='rascunho'&&input.className!==previous[2])return answer({error:'Crie uma nova aula para mudar de turma.'},400);
+    const audience=input.audience===undefined?readAudience(previous?.[20]):input.audience;
+    let audienceIds;try{audienceIds=resolveAudience(audience,enrolled,input.className);}catch(e){return answer({error:e.message},400);}
+    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,draft?'rascunho':'enviada','','',periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp,JSON.stringify(files),JSON.stringify(audience.mode==='class'?{mode:'class'}:{mode:'selected',ids:audienceIds})];
     if(previous)await updateLessonRows([{index:changes[0].index,row}]);else await appendFamilyActivity(row);
     return answer({ok:true});
    }
@@ -365,7 +463,7 @@ export default async function handler(request,context){
     if(index<0)return answer({error:'Atividade não encontrada.'},404);
     const post=posts[index];if(post[9]==='publicada')return answer({ok:true});
     if(post[9]!=='enviada')return answer({error:'Atividade fora da fila de aprovação.'},409);
-    const ids=[...new Set(eligible.filter(s=>s[5]===post[2]).map(s=>s[0]))];
+    let ids;try{ids=resolveAudience(readAudience(post[20]),enrolled,post[2]);}catch(e){return answer({error:'A matrícula de um destinatário mudou. Peça ao professor para revisar a seleção.'},409);}
     if(!ids.length)return answer({error:'Confirme os alunos desta turma antes de publicar.'},409);
     const stamp=new Date().toISOString();
     await publishFamilyActivity(index+2,ids.map(id=>[post[0],'agenda',id,post[2],stamp]),stamp);

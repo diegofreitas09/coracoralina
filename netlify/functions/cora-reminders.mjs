@@ -1,4 +1,6 @@
-import {readFamilyAgendaRows} from './lib/cora-google-sheets-mirror.mjs';
+import {nextTeachingDate,eveningLists} from './lib/cora-evening-schedule.mjs';
+import {sendStudentReminders} from './lib/cora-student-push.mjs';
+import {readFamilyAgendaRows,publishFamilyItem} from './lib/cora-google-sheets-mirror.mjs';
 import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {listEmployees} from './lib/cora-team-auth.mjs';
 /* Netlify Scheduled Function — avisos futuros e lembretes por antecedência.
@@ -83,6 +85,31 @@ async function remindMissingLessons(day,data){
  }
 }
 
+async function eveningReminders(day,data){
+ const tomorrow=nextTeachingDate(day,data.events||[]);if(!tomorrow)return;
+ const {date,weekday}=tomorrow;
+ const schedule=await horariosAction({role:'gestao',publishedOnly:true,request:{method:'GET'}});
+ const {classes,teachers}=eveningLists(schedule,weekday);
+ const [rows,,,posts]=await readFamilyAgendaRows(),notices=new Map();
+ for(const [className,lessons] of classes){
+  const students=rows.filter(s=>s[0]&&s[4]==='2027'&&s[5]===className&&['ativo','confirmado'].includes(String(s[7]).toLowerCase()));
+  if(!students.length)continue;
+  const id='aulas-amanha-'+deliveryId('class',2027,className,date),stamp=new Date().toISOString();
+  const text='Suas aulas de '+date.split('-').reverse().join('/')+':\n'+lessons.join('\n')+'\nJá fez as atividades de casa? Organize a mochila e tenha um bom descanso!';
+  if(!posts.some(p=>p[0]===id))await publishFamilyItem([id,'2027',className,'','gestao','aviso','Aulas de '+date.split('-').reverse().join('/'),text,date,'publicada','Gestão',stamp],students.map(s=>[id,'agenda',s[0],className,stamp]));
+  for(const s of students)if(s[6])notices.set(s[6],'Olá, '+s[2].split(' ')[0]+'! '+text);
+ }
+ const staff=(await listEmployees()).members||[],inbox=getStore('cora-teacher-evening');
+ for(const [id,lessons] of teachers){
+  const m=staff.find(m=>m.id===id&&m.status==='Ativo'&&m.profile==='Professor');if(!m)continue;
+  const body='Olá, '+m.name.split(' ')[0]+'! Suas aulas de '+date.split('-').reverse().join('/')+':\n'+lessons.join('\n')+'\nOrganize suas agendas e atividades. Bom descanso e bom trabalho!';
+  await inbox.setJSON(id,{date,body});
+  const tag=deliveryId('teacher-evening',2027,id,date);if(await hasDelivered(tag))continue;
+  const stats=await dispatchPush({tag,kind:'reminder',year:2027,title:'Suas aulas de amanhã',body},{targetUserId:id});
+  if(stats.sent)await markDelivered(tag,{date});
+ }
+ await sendStudentReminders(notices,date);
+}
 export default async function handler(request,context){
  if(!process.env.CORA_SESSION_SECRET)return;
  const store=publicationStore(),{day,hour,minute}=todayInFortaleza();
@@ -97,6 +124,9 @@ export default async function handler(request,context){
   let data=await store.get('published-'+year,{type:'json',consistency:'strong'});
   if(!data)continue;
   const corrected=reconcileResults2026(data,year);if(corrected!==data){data=corrected;await store.setJSON('published-'+year,data);}
+  if(context?.deploy?.context==='production'&&year===2027&&hour===Number(process.env.CORA_EVENING_HOUR||19)){
+   try{await eveningReminders(day,data);}catch(e){console.error('Falha nos lembretes da noite',e.message);}
+  }
   if(year===2027&&day.startsWith('2027-')&&hour===Number(process.env.CORA_AGENDA_ALERT_HOUR||8)){
    try{await remindMissingLessons(day,data);}catch(e){console.error('Falha ao conferir agendas da manhã',e.message);}
   }
@@ -158,3 +188,4 @@ export default async function handler(request,context){
  }
 }
 export const config={schedule:'*/30 * * * *'};
+

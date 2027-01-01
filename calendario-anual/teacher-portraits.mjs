@@ -2,10 +2,10 @@ const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text
 function photo(src){
  const img=el('img');img.src=src;img.alt='';img.width=60;img.height=80;img.style.objectFit='cover';return img;
 }
-export async function mountProfile(host,api){
+export async function mountProfile(host,api,student=false){
  const profile=await api('teacher-portrait');
  if(!profile.eligible||!host.isConnected)return;
- const box=el('details'),title=el('summary','Minha foto de professor'),status=el('p'),preview=el('div');
+ const box=el('details'),title=el('summary',student?'Minha foto de aluno':'Minha foto de professor'),status=el('p'),preview=el('div');
  box.open=!profile.photo;status.setAttribute('role','status');
  const input=el('input');input.type='file';input.accept='image/*';input.setAttribute('capture','user');input.hidden=true;
  const gallery=el('input');gallery.type='file';gallery.accept='image/*';gallery.hidden=true;
@@ -36,7 +36,7 @@ export async function mountProfile(host,api){
  }
  const save=button('Salvar foto',()=>persist(pending)),remove=button('Remover foto',()=>persist(null));
  input.onchange=()=>select(input.files[0]);gallery.onchange=()=>select(gallery.files[0]);
- box.append(title,el('p','Cadastre uma foto 3×4 para os alunos reconhecerem você. Ela aparece no quadro da escola e nos horários das suas turmas para alunos e famílias.'),preview,input,gallery,button('Tirar foto',()=>input.click()),button('Escolher da galeria',()=>gallery.click()),save,remove,status);
+ box.append(title,el('p',student?'Você pode tirar ou escolher uma foto para os professores da sua turma reconhecerem você.':'Cadastre uma foto 3×4 para os alunos reconhecerem você. Ela aparece no quadro da escola e nos horários das suas turmas para alunos e famílias.'),preview,input,gallery,button('Tirar foto',()=>input.click()),button('Escolher da galeria',()=>gallery.click()),save,remove,status);
  draw();host.append(box);
 }
 export function familySchedule(section,student){

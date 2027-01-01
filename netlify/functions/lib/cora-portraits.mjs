@@ -8,17 +8,20 @@ export async function readPortraits(ids){
 
 export async function teacherPortrait(member,request){
  if(!member || member.profile!=='Professor')return {eligible:false};
- const db=portraits();
- if(request.method==='GET')return {eligible:true,photo:await db.get(member.id)};
+ return profilePhoto(portraits(),member.id,request);
+}
+export const studentPhotos=()=>getStore({name:"cora-student-portraits",consistency:"strong"});
+export async function profilePhoto(db,id,request){
+ if(request.method==='GET')return {eligible:true,photo:await db.get(id)};
  if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return {status:403,error:'Solicitação inválida.'};
  const raw=await request.text();
  if(raw.length>50000)return {status:413,error:'Foto muito grande.'};
  const {photo}=JSON.parse(raw);
- if(photo===null){await db.delete(member.id);return {ok:true};}
+ if(photo===null){await db.delete(id);return {ok:true};}
  if(typeof photo!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo))return {status:400,error:'Formato de foto inválido.'};
  const bytes=Buffer.from(photo.split(',')[1],'base64');
  if(bytes.length<4||bytes.readUInt16BE(0)!==0xffd8||bytes.readUInt16BE(bytes.length-2)!==0xffd9)return {status:400,error:'Foto inválida.'};
- await db.set(member.id,photo);
+ await db.set(id,photo);
  return {ok:true};
 }
 
