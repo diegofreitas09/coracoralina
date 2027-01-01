@@ -6,13 +6,13 @@ export async function mountProfile(host,api,student=false){
  const profile=await api('teacher-portrait');
  if(!profile.eligible||!host.isConnected)return;
  const box=el('details'),title=el('summary',student?'Minha foto de aluno':'Minha foto de professor'),status=el('p'),preview=el('div');
- box.open=!profile.photo;status.setAttribute('role','status');
+ box.className='mc-portrait-card';preview.className='mc-portrait-frame';box.open=!profile.photo;status.setAttribute('role','status');
  const input=el('input');input.type='file';input.accept='image/*';input.setAttribute('capture','user');input.hidden=true;
  const gallery=el('input');gallery.type='file';gallery.accept='image/*';gallery.hidden=true;
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
  let saved=profile.photo,pending=null;
  function draw(){
-  preview.replaceChildren();if(pending||saved)preview.append(photo(pending||saved));
+  preview.replaceChildren();if(pending||saved){const image=photo(pending||saved);image.alt=pending?'Prévia da foto de perfil':'Foto de perfil atual';preview.append(image);}else{preview.innerHTML='<svg aria-hidden="true" viewBox="0 0 48 64" fill="none" stroke="currentColor" stroke-width="2"><circle cx="24" cy="22" r="8"/><path d="M7 54c0-19 34-19 34 0"/></svg>';}
   save.hidden=!pending;remove.hidden=!saved;
  }
  async function select(file){
@@ -42,7 +42,7 @@ export async function mountProfile(host,api,student=false){
 export function familySchedule(section,student){
  if(student.scheduleUnavailable){section.append(el('p','Horário indisponível no momento.'));return;}
  const data=student.schedule;if(!data)return;
- const details=el('details');details.append(el('summary','Horário semanal de 2027 · '+student.className));
+ const details=el('details');details.className='mc-week-card';details.append(el('summary','Horário semanal de 2027 · '+student.className));
  const time=n=>String(Math.floor(n/60)).padStart(2,'0')+'h'+String(n%60).padStart(2,'0');
  for(const [day,name] of ['Segunda','Terça','Quarta','Quinta','Sexta'].entries()){
   details.append(el('h4',name+'-feira'));
@@ -50,8 +50,8 @@ export function familySchedule(section,student){
   if(!lessons.length)details.append(el('p','Sem aulas'));
   for(const lesson of lessons){
    const teacher=data.teachers[lesson.groupKey],row=el('article');row.className='ch-lesson';
-   if(teacher.photo)row.append(photo(teacher.photo));
-   row.append(el('small',time(lesson.start)+' – '+time(lesson.end)),el('strong',lesson.subject),el('span',teacher.name));details.append(row);
+   if(teacher?.photo)row.append(photo(teacher.photo));
+   row.append(el('small',time(lesson.start)+' – '+time(lesson.end)),el('strong',lesson.subject),el('span',teacher?.name||'Professor a definir'));details.append(row);
   }
  }
  section.append(details);
