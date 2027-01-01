@@ -286,11 +286,11 @@
  }
 
 
- async function openFamilyManagement(){
+ async function openFamilyManagement(mode='students',selectedYear=year){
   const dialog=document.createElement('dialog');dialog.style.cssText='width:min(94vw,58rem);max-height:86vh;overflow:auto;padding:24px;border:1px solid #acc1d3;border-radius:16px';
-  dialog.innerHTML='<button class="cp-btn soft" data-close>Fechar</button><h2>Família · acompanhamento</h2><p role="status"></p><div data-content></div>';
+  dialog.innerHTML='<button class="cp-btn soft" data-close>Fechar</button><h2>'+ (mode==='notices'?'Comunicados às famílias':'Alunos e cartões de acesso') +'</h2><p role="status"></p><div data-content></div>';
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
-  const state=dialog.querySelector('[role=status]'),area=dialog.querySelector('[data-content]'),selectedYear=year;
+  const state=dialog.querySelector('[role=status]'),area=dialog.querySelector('[data-content]');
   const session=new Map();dialog.addEventListener('close',()=>session.clear());
   const cards=await import('./access-cards.mjs');
   const call=input=>api('family-management',input,'year='+selectedYear);
@@ -304,6 +304,9 @@
     const classNames=[...new Set(data.students.map(s=>s.className))].sort();
     area.innerHTML='<details><summary>Publicar para a família</summary><form class="cp-auth"><label>Tipo<select name="kind"><option value="aviso">Aviso</option><option value="roteiro">Roteiro em texto</option><option value="lembrete">Lembrete</option></select></label><label>Turma<select name="className">'+classNames.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Título<input name="title" required maxlength="150"></label><label>Conteúdo<textarea name="text" required maxlength="8000"></textarea></label><button class="cp-btn">Publicar para a turma</button></form></details><label>Turma <select data-class></select></label> <label>Aluno <select data-student></select></label><section data-report></section>';
     const form=area.querySelector('form');form.onsubmit=async e=>{e.preventDefault();form.querySelector('button').disabled=true;try{await call(Object.fromEntries(new FormData(form)));await load();state.textContent='Publicado para a turma.';}catch(err){state.textContent=err.message;form.querySelector('button').disabled=false;}};
+    const composer=form.closest('details');
+    if(mode==='notices'){area.replaceChildren(composer);composer.open=true;return;}
+    composer.remove();
     const cls=area.querySelector('[data-class]'),sel=area.querySelector('[data-student]'),report=area.querySelector('[data-report]');
     const onIssued=(student,password)=>{session.set(student.id,password);student.issued=true;};
     cards.mountBatch(area,data.students,selectedYear,call,session,onIssued);
@@ -360,12 +363,12 @@
    }catch(e){state.textContent=e.message;}
   }await load();
  }
- function openSchoolAgenda(){
+ function openSchoolAgenda(options){
   const dialog=document.createElement('dialog');
   dialog.className='mc-agenda';dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
   dialog.innerHTML='<button type="button" class="cp-btn soft" data-close>Fechar</button><h2>'+(role==='gestao'?'Revisão das atividades':'Minhas atividades')+'</h2><p data-status role="status"></p><div data-body></div>';
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
-  const status=dialog.querySelector('[data-status]'),body=dialog.querySelector('[data-body]'),managerView=role==='gestao',selectedYear=year;
+  const status=dialog.querySelector('[data-status]'),body=dialog.querySelector('[data-body]'),managerView=role==='gestao',selectedYear=options?.schoolYear||year;
   const call=input=>api('school-agenda',input,'year='+selectedYear);
   async function refreshAgenda(){
    status.textContent='Carregando a agenda de '+selectedYear+'…';
@@ -464,6 +467,7 @@
   }
   refreshAgenda();
  }
+ let managementArea='family';
  function manager(){
   clearInterval(auditRefreshTimer);auditRefreshTimer=null;
   year=Number(window.CoraYears?.activeYear)||2026;
@@ -489,8 +493,22 @@
       <button id="cpLogout" class="cp-btn soft cp-manager-logout" title="Sair da Gestão" type="button">${adminIcon('log')}<span>Sair</span></button>
     </div>
     <div class="cp-manager-statusline"><span class="cp-status-indicator" aria-hidden="true"></span><span id="cpPubStatus" class="cp-status" role="status">Verificando a última publicação...</span></div>
-    <nav class="cp-manager-actions" aria-label="Ações da Gestão">
-      <button id="cpOpenAccessDashboard" class="cp-btn cp-manager-secondary" type="button">Painel de acessos</button><button id="cpFamilyManagement" class="cp-btn cp-manager-secondary" type="button">Família · acompanhamento</button><button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
+    <nav class="mc-area-switch" aria-label="Áreas da Central de Gestão">
+      <button type="button" data-management-area="family" aria-controls="mcFamilyArea">Família</button>
+      <button type="button" data-management-area="team" aria-controls="mcTeamArea">Equipe</button>
+    </nav>
+    <section id="mcFamilyArea" aria-label="Gestão da Família">
+      <label class="mc-family-year">Ano letivo <select id="mcFamilyYear"></select></label>
+      <div class="mc-family-actions">
+       <button id="cpAgendaManager" type="button">Revisar atividades</button>
+       <button id="mcFamilyNotices" type="button">Comunicados, roteiros e lembretes</button>
+       <button id="cpFamilyManagement" type="button">Alunos e cartões de acesso</button>
+       <button id="cpOpenAccessDashboard" type="button">Acessos dos alunos</button>
+      </div>
+    </section>
+    <nav id="mcTeamArea" class="cp-manager-actions" aria-label="Gestão da Equipe">
+      <button id="mcTeacherDashboard" class="cp-btn cp-manager-secondary" type="button">Acessos dos professores</button>
+      <button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
       <button id="cpTogglePanel" class="cp-btn cp-manager-secondary" type="button">${adminIcon('bell')}<span>Publicações e alertas</span></button>
       <button id="cpPublishNow" class="cp-btn cp-manager-publish" type="button">${adminIcon('send')}<span>Publicar para equipe</span></button>
     </nav>
@@ -735,8 +753,24 @@
   });
   $('#cpManualManager').onclick=()=>window.CoraManual?.open();
   $('#cpTogglePanel').onclick=()=>$('#cpManagerPanel').classList.toggle('cp-hidden');
-  $('#cpOpenAccessDashboard').onclick=()=>import('./access-dashboard.mjs').then(m=>m.showDashboard(api,year)).catch(e=>toast(e.message));
-  $('#cpFamilyManagement').onclick=openFamilyManagement;$('#cpAgendaManager').onclick=openSchoolAgenda;$('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
+  const familyYear=$('#mcFamilyYear');
+  const years=[...new Set([year,...availableYears,...Array.from($('#schoolYearSelect')?.options||[],o=>Number(o.value))])].filter(Number.isInteger).sort();
+  years.forEach(y=>familyYear.add(new Option(String(y),String(y))));familyYear.value=String(year);
+  const openAccess=(profile,y)=>import('./access-dashboard.mjs').then(m=>m.showDashboard(api,y,profile)).catch(e=>toast(e.message));
+  $('#cpOpenAccessDashboard').onclick=()=>openAccess('students',Number(familyYear.value));
+  $('#mcTeacherDashboard').onclick=()=>openAccess('teachers',year);
+  $('#cpFamilyManagement').onclick=()=>openFamilyManagement('students',Number(familyYear.value));
+  $('#mcFamilyNotices').onclick=()=>openFamilyManagement('notices',Number(familyYear.value));
+  $('#cpAgendaManager').onclick=()=>openSchoolAgenda({schoolYear:Number(familyYear.value)});
+  const bar=root.querySelector('.cp-manager-bar');
+  function selectArea(area){
+   managementArea=area;bar.dataset.area=area;
+   $('#mcFamilyArea').hidden=area!=='family';$('#mcTeamArea').hidden=area!=='team';
+   for(const entry of bar.querySelectorAll('[data-management-area]'))entry.setAttribute('aria-pressed',String(entry.dataset.managementArea===area));
+  }
+  for(const entry of bar.querySelectorAll('[data-management-area]'))entry.onclick=()=>selectArea(entry.dataset.managementArea);
+  selectArea(managementArea);
+  $('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
   $('#cpDefaultLead').onchange=()=>{leadDays=Number($('#cpDefaultLead').value)||3;localStorage.setItem('cora_default_lead_days_'+year,String(leadDays))};
   const addNoticeBtn=$('#cpAddNotice'),saveFeedback=$('#cpNoticeSaveFeedback');
   function setNoticeState(state=''){
