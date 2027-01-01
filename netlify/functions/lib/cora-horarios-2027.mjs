@@ -22,6 +22,19 @@ export function adjustBreno2027(data){
  if(data.lessons.some(l=>overlaps(l)&&(l.classId===first||brenoKeys.has(l.groupKey))))return {lessons:data.lessons,applied:false,reason:'Conflito com a turma ou professor'};
  return {lessons:data.lessons.map(l=>l===before?{...l,day,start,end}:l),applied:true};
 }
+// A coordenação confirmou Márcia para Inglês do 6º ao 9º em 2027.
+function assignEnglishFundamental(data){
+ const key='ingles-fundamental:marcia';
+ const target=lesson=>/^(?:ingles|lingua inglesa)$/.test(norm(lesson.subject))&&/^[6-9]\s*[º°oª.]?\s*ano\b/.test(norm(data.classes[lesson.classId]));
+ const selected=data.lessons.filter(target);
+ if(!selected.length)return data;
+ const oldKeys=new Set(selected.map(l=>l.groupKey));
+ const lessons=data.lessons.map(l=>target(l)?{...l,groupKey:key}:l);
+ const used=new Set(lessons.map(l=>l.groupKey));
+ const groups=data.groups.filter(g=>!oldKeys.has(g.key)||used.has(g.key));
+ groups.push({key,name:'Márcia',vacancy:false});
+ return {...data,lessons,groups};
+}
 let seed;
 function base(){
  if(seed)return seed;
@@ -31,6 +44,7 @@ function base(){
  if(!Array.isArray(b.c)||b.c.length!==7||!Array.isArray(b.l)||b.l.length!==168||!Array.isArray(b.g))throw Error('Base de horários inválida.');
  seed={classes:b.c,groups:b.g.map(([key,name,vacancy])=>({key,name:key==='docente:eloane'?'Erilania':name,vacancy:!!vacancy})),
   lessons:b.l.map(([classId,day,start,end,subject,groupKey])=>({classId,day,start,end,subject,groupKey}))};
+ seed=assignEnglishFundamental(seed);
  const adjustment=adjustBreno2027(seed);
  if(adjustment.applied){seed={...seed,lessons:adjustment.lessons};}
  else console.error('CORA_HORARIOS_BRENO_AJUSTE_NAO_APLICADO',adjustment.reason);
