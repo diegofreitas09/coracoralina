@@ -87,18 +87,20 @@ async function remindMissingLessons(day,data){
 
 async function eveningReminders(day,data){
  const tomorrow=nextTeachingDate(day,data.events||[]);if(!tomorrow)return;
- const {date,weekday}=tomorrow;
+ const {date,weekday,friday}=tomorrow;
+ const when=friday?'Na segunda-feira':'Amanhã, '+['segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira'][weekday];
  const schedule=await horariosAction({role:'gestao',publishedOnly:true,request:{method:'GET'}});
  const {classes,teachers}=eveningLists(schedule,weekday);
  const [rows,,,posts]=await readFamilyAgendaRows(),notices=new Map();
  for(const [className,lessons] of classes){
   const students=rows.filter(s=>s[0]&&s[4]==='2027'&&s[5]===className&&['ativo','confirmado'].includes(String(s[7]).toLowerCase()));
   if(!students.length)continue;
-  const id='aulas-amanha-'+deliveryId('class',2027,className,date),stamp=new Date().toISOString();
-  const text='Suas aulas de '+date.split('-').reverse().join('/')+':\n'+lessons.join('\n')+'\nJá fez as atividades de casa? Organize a mochila e tenha um bom descanso!';
+  const id='aulas-amanha-'+deliveryId(friday?'class-weekend':'class',2027,className,date),stamp=new Date().toISOString();
+  const text=when+' ('+date.split('-').reverse().join('/')+'), você terá estas aulas:\n'+lessons.join('\n')+(friday?'\nBom descanso! Reserve um momento no fim de semana para revisar as disciplinas de segunda.':'\nJá fez as atividades de casa e organizou a mochila? Bom descanso!');
   if(!posts.some(p=>p[0]===id))await publishFamilyItem([id,'2027',className,'','gestao','aviso','Aulas de '+date.split('-').reverse().join('/'),text,date,'publicada','Gestão',stamp],students.map(s=>[id,'agenda',s[0],className,stamp]));
   for(const s of students)if(s[6])notices.set(s[6],'Olá, '+s[2].split(' ')[0]+'! '+text);
  }
+ if(friday){await sendStudentReminders(notices,'fim-de-semana-'+date,'Meu Cora · Sua segunda-feira');return;}
  const staff=(await listEmployees()).members||[],inbox=getStore('cora-teacher-evening');
  for(const [id,lessons] of teachers){
   const m=staff.find(m=>m.id===id&&m.status==='Ativo'&&m.profile==='Professor');if(!m)continue;
