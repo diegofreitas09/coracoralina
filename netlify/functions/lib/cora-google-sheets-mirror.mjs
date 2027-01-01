@@ -140,7 +140,7 @@ export async function issueStudentPassword(student,index,firstOnly=false) {
  if(!/^[^\s@]+@[^\s@]+$/.test(email))throw Error('Login inválido');
  const uid=student[6]||'aluno-'+createHash('sha256').update(email).digest('hex');
  const stop=message=>{throw Object.assign(new Error(message),{cardMessage:message});};
- const token=await oauthToken('https://www.googleapis.com/auth/identitytoolkit').catch(()=>stop('Emissão interrompida na autenticação da conta de serviço Google.'));
+ const token=await oauthToken('https://www.googleapis.com/auth/identitytoolkit https://www.googleapis.com/auth/userinfo.email').catch(()=>stop('Emissão interrompida na autenticação da conta de serviço Google.'));
  const endpoint='https://identitytoolkit.googleapis.com/v1/projects/meu-cora-519100/accounts:';
  const post=(method,body)=>fetch((method?endpoint+method:endpoint.slice(0,-1)),{
   method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -157,7 +157,12 @@ export async function issueStudentPassword(student,index,firstOnly=false) {
   // Recupera somente a identidade determinística criada para o mesmo login.
  }
  const lookup=await post('lookup',{localId:[uid]});
- if(!lookup.ok)stop('Firebase recusou a consulta da conta do aluno (HTTP '+lookup.status+').');
+ if(!lookup.ok){
+  const body=await lookup.json().catch(()=>null);
+  const code=[body?.error?.details?.[0]?.reason,body?.error?.message,body?.error?.status]
+   .find(value=>typeof value==='string'&&/^[A-Z][A-Z_]{2,63}$/.test(value));
+  stop('Firebase recusou a consulta da conta do aluno (HTTP '+lookup.status+(code?' · '+code:'')+').');
+ }
  const account=(await lookup.json()).users?.[0];
  if(!account)stop('O identificador da matrícula não foi localizado no Firebase.');
  if(account.disabled)stop('A conta do aluno está desativada no Firebase.');
