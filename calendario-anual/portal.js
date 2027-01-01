@@ -289,6 +289,8 @@
   dialog.innerHTML='<button class="cp-btn soft" data-close>Fechar</button><h2>Família · acompanhamento</h2><p role="status"></p><div data-content></div>';
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
   const state=dialog.querySelector('[role=status]'),area=dialog.querySelector('[data-content]'),selectedYear=year;
+  const session=new Map();dialog.addEventListener('close',()=>session.clear());
+  const cards=await import('./access-cards.mjs');
   const call=input=>api('family-management',input,'year='+selectedYear);
   const names={login:'Entrada na plataforma',atividades:'Abertura das atividades do dia',aviso_lido:'Aviso aberto',roteiro_aberto:'Roteiro visualizado',roteiro_download_solicitado:'Download solicitado',lembrete_aberto:'Lembrete aberto'};
   const time=v=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'medium'}).format(new Date(v));
@@ -301,6 +303,8 @@
     area.innerHTML='<details><summary>Publicar para a família</summary><form class="cp-auth"><label>Tipo<select name="kind"><option value="aviso">Aviso</option><option value="roteiro">Roteiro em texto</option><option value="lembrete">Lembrete</option></select></label><label>Turma<select name="className">'+classNames.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Título<input name="title" required maxlength="150"></label><label>Conteúdo<textarea name="text" required maxlength="8000"></textarea></label><button class="cp-btn">Publicar para a turma</button></form></details><label>Turma <select data-class></select></label> <label>Aluno <select data-student></select></label><section data-report></section>';
     const form=area.querySelector('form');form.onsubmit=async e=>{e.preventDefault();form.querySelector('button').disabled=true;try{await call(Object.fromEntries(new FormData(form)));await load();state.textContent='Publicado para a turma.';}catch(err){state.textContent=err.message;form.querySelector('button').disabled=false;}};
     const cls=area.querySelector('[data-class]'),sel=area.querySelector('[data-student]'),report=area.querySelector('[data-report]');
+    const onIssued=(student,password)=>{session.set(student.id,password);student.issued=true;};
+    cards.mountBatch(area,data.students,selectedYear,call,session,onIssued);
     classNames.forEach(c=>cls.add(new Option(c,c)));
     function draw(){
      const student=data.students.find(s=>s.id===sel.value);if(!student)return;
@@ -314,13 +318,7 @@
       if(!confirm('Gerar nova senha para '+student.name+' ('+student.email+')?'))return;
       reset.disabled=true;credential.textContent='';
       try{const result=await call({operation:'student-password',studentId:student.id});
-       credential.replaceChildren();const print=document.createElement('button');print.type='button';print.className='cp-btn';print.textContent='Imprimir cartão para recortar';
-       const card=document.createElement('article');card.style.cssText='box-sizing:border-box;width:85mm;max-width:100%;min-height:52mm;border:1px dashed #364e65;padding:5mm;color:#112f52;font:14px system-ui;background:white;overflow-wrap:anywhere';
-       for(const [tag,value] of [['strong','Meu Cora · Colégio Cora Coralina'],['p',student.name+' · '+student.className+' · '+selectedYear],['div','Login: '+student.email],['div','Senha individual: '+result.password],['p','Primeiro acesso: abra Família e Aluno e entre com os dados acima.'],['small',location.origin+location.pathname]]){
-        const line=document.createElement(tag);line.textContent=value;card.append(line);
-       }
-       credential.append(card,print);
-       print.onclick=()=>{const page=window.open('','_blank');if(!page){state.textContent='Permita a janela de impressão.';return;}page.opener=null;page.document.title='Cartão de acesso · Meu Cora';page.document.body.append(page.document.importNode(card,true));page.focus();page.print();};
+       onIssued(student,result.password);draw();
       }catch(err){credential.textContent=err.message;}finally{reset.disabled=false;}
      };
      const statusButton=document.createElement('button'),move=document.createElement('button'),destination=document.createElement('select');
@@ -328,12 +326,17 @@
      reset.disabled=inactive;statusButton.type=move.type='button';statusButton.className=move.className='cp-btn soft';
      statusButton.textContent=inactive?'Ativar acesso':'Inativar acesso';
      const changingTo=statusButton.textContent==='Ativar acesso'?'Ativo':'Inativo';
-     const update=async(button,operation,fields)=>{button.disabled=true;try{await call({operation,studentId:student.id,...fields});await load();}catch(e){state.textContent=e.message;button.disabled=false;}};
+     const update=async(button,operation,fields)=>{button.disabled=true;try{await call({operation,studentId:student.id,...fields});if(fields.status==='Inativo')session.delete(student.id);await load();}catch(e){state.textContent=e.message;button.disabled=false;}};
      statusButton.onclick=()=>{if(confirm(statusButton.textContent+' de '+student.name+'?'))void update(statusButton,'enrollment-status',{status:changingTo});};
      destination.setAttribute('aria-label','Turma de destino');classNames.filter(Boolean).forEach(c=>destination.add(new Option(c,c)));destination.value=student.className;
      move.textContent='Alterar turma';move.onclick=()=>{if(destination.value!==student.className&&confirm('Transferir '+student.name+' para '+destination.value+'?'))void update(move,'enrollment-class',{className:destination.value});};
      report.append(statusButton,destination,move);
      report.append(reset,credential);
+     if(session.has(student.id)&&!inactive){
+      const print=document.createElement('button');print.type='button';print.className='cp-btn';print.textContent='Imprimir acesso individual';
+      print.onclick=()=>{try{cards.printCards([{student,password:session.get(student.id)}],selectedYear);}catch(e){state.textContent=e.message;}};
+      credential.append(print);
+     }
      const days=new Set([...audience.filter(p=>['aula','classe','casa'].includes(p.kind)).map(p=>p.date),...events.filter(e=>e.event==='atividades').map(e=>e.item)]);
      for(const day of [...days].sort().reverse()){const list=events.filter(e=>e.event==='atividades'&&e.item===day);report.insertAdjacentHTML('beforeend','<p>'+safe(day)+' · Aluno: '+list.filter(e=>e.profile==='Aluno').length+' · Responsável: '+list.filter(e=>e.profile==='Responsável').length+'</p>');}
      report.insertAdjacentHTML('beforeend','<h4>Publicações destinadas ao aluno</h4>');
@@ -471,7 +474,7 @@
     </div>
     <div class="cp-manager-statusline"><span class="cp-status-indicator" aria-hidden="true"></span><span id="cpPubStatus" class="cp-status" role="status">Verificando a última publicação...</span></div>
     <nav class="cp-manager-actions" aria-label="Ações da Gestão">
-      <button id="cpFamilyManagement" class="cp-btn cp-manager-secondary" type="button">Família · acompanhamento</button><button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
+      <button id="cpOpenAccessDashboard" class="cp-btn cp-manager-secondary" type="button">Painel de acessos</button><button id="cpFamilyManagement" class="cp-btn cp-manager-secondary" type="button">Família · acompanhamento</button><button id="cpAgendaManager" class="cp-btn cp-manager-secondary" type="button">Agenda das famílias</button><button id="cpManualManager" class="cp-btn cp-manager-secondary" type="button">Manual do Professor</button>
       <button id="cpTogglePanel" class="cp-btn cp-manager-secondary" type="button">${adminIcon('bell')}<span>Publicações e alertas</span></button>
       <button id="cpPublishNow" class="cp-btn cp-manager-publish" type="button">${adminIcon('send')}<span>Publicar para equipe</span></button>
     </nav>
@@ -716,6 +719,7 @@
   });
   $('#cpManualManager').onclick=()=>window.CoraManual?.open();
   $('#cpTogglePanel').onclick=()=>$('#cpManagerPanel').classList.toggle('cp-hidden');
+  $('#cpOpenAccessDashboard').onclick=()=>import('./access-dashboard.mjs').then(m=>m.showDashboard(api,year)).catch(e=>toast(e.message));
   $('#cpFamilyManagement').onclick=openFamilyManagement;$('#cpAgendaManager').onclick=openSchoolAgenda;$('#cpLogout').onclick=logout;$('#cpPublishNow').onclick=publish;$('#cpPublishPanel').onclick=publish;
   $('#cpDefaultLead').onchange=()=>{leadDays=Number($('#cpDefaultLead').value)||3;localStorage.setItem('cora_default_lead_days_'+year,String(leadDays))};
   const addNoticeBtn=$('#cpAddNotice'),saveFeedback=$('#cpNoticeSaveFeedback');
