@@ -45,9 +45,24 @@ export function familySchedule(section,student){
  const names=['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira'];
  const weekday=new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'America/Fortaleza'}).format(new Date());
  let day=Math.max(0,['Mon','Tue','Wed','Thu','Fri'].indexOf(weekday));
- const controls=el('div'),prev=el('button','‹ Anterior'),next=el('button','Próximo ›'),page=el('section');
- controls.className='mc-device-card';page.className='mc-week-card';page.setAttribute('aria-live','polite');
- prev.type=next.type='button';controls.append(prev,next);section.append(controls,page);
+ const colors=['#286298','#23705d','#966315','#745393','#9b4e4b'];
+ const controls=el('div'),page=el('section');
+ controls.className='mc-day-selector';controls.setAttribute('role','group');controls.setAttribute('aria-label','Escolher dia da semana');
+ page.className='mc-week-card mc-daily';page.setAttribute('aria-live','polite');
+ const buttons=names.map((name,index)=>{
+  const button=el('button',name.split('-')[0]);button.type='button';button.style.setProperty('--day-color',colors[index]);
+  button.onclick=()=>{day=index;draw();};controls.append(button);return button;
+ });
+ section.append(controls,page);
+ let start=null;
+ page.addEventListener('pointerdown',event=>{if(event.isPrimary&&event.button===0)start={x:event.clientX,y:event.clientY,id:event.pointerId};});
+ page.addEventListener('pointercancel',()=>{start=null;});
+ page.addEventListener('pointerup',event=>{
+  if(!start||event.pointerId!==start.id)return;
+  const dx=event.clientX-start.x,dy=event.clientY-start.y;start=null;
+  if(Math.abs(dx)<45||Math.abs(dx)<1.5*Math.abs(dy))return;
+  day=Math.max(0,Math.min(4,day+(dx<0?1:-1)));draw();
+ });
  const time=n=>String(Math.floor(n/60)).padStart(2,'0')+'h'+String(n%60).padStart(2,'0');
  function draw(){
   page.replaceChildren(el('h3',names[day]),el('small',student.className+' · '+(day+1)+' de 5'));
@@ -56,7 +71,8 @@ export function familySchedule(section,student){
   lessons.forEach((lesson,i)=>{const teacher=data.teachers[lesson.groupKey],row=el('article');
    if(teacher?.photo)row.append(photo(teacher.photo));
    row.append(el('small',(i+1)+'ª aula · '+time(lesson.start)+' – '+time(lesson.end)),el('strong',lesson.subject),el('span',teacher?.name||'Professor a definir'));page.append(row);});
-  prev.disabled=day===0;next.disabled=day===4;
+  page.style.setProperty('--day-color',colors[day]);
+  buttons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===day)));
  }
- prev.onclick=()=>{if(day>0){day--;draw();}};next.onclick=()=>{if(day<4){day++;draw();}};draw();
+ draw();
 }
