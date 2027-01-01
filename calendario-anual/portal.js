@@ -3,6 +3,7 @@
  */
 (() => {
  'use strict';
+ const materials=()=>import('./lesson-materials.mjs');
  const API='/calendario-anual/api', $=s=>document.querySelector(s);
  const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
  const TEACHER_LINKS=Object.freeze({roteiros:'https://docs.google.com/spreadsheets/d/1Jiy-g9kC7BJ6lR5Hh5cfgBJSAHmdZDS2BwjqIr0WOOc/edit?usp=sharing',gestor:'https://escola.computex.com.br/escola619/index2.php',classroom:'https://classroom.google.com/',sae:'https://sae.digital/'});
@@ -176,7 +177,8 @@
         const select=document.createElement('select');days.forEach(day=>select.add(new Option(day,day)));
         label.append(select);activityPanel.append(label);
         const content=document.createElement('div');activityPanel.append(content);
-        const display=()=>{content.innerHTML=activities.filter(p=>(p.date||'Sem data')===select.value).map(p=>'<article><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');};
+        const attachmentUi=await materials();
+        const display=()=>{const daily=activities.filter(p=>(p.date||'Sem data')===select.value);content.innerHTML=daily.map(p=>'<article class="mc-task mc-'+(p.kind==='casa'?'casa':'classe')+'"><p>'+safe(p.kind==='casa'?'Atividade de casa':p.kind==='classe'?'Atividade de classe':'Atividade')+' · '+safe(p.subject)+'</p><h3>'+safe(p.title)+'</h3><p style="white-space:pre-wrap">'+safe(p.text)+'</p>'+(/^https:\/\//i.test(p.url||'')?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">Abrir material</a>':'')+'</article>').join('');daily.forEach((p,i)=>attachmentUi.addDownloads(content.children[i],p.files,(fileId,index)=>api('family-file',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,postId:p.id,fileId,index})));};
         const open=document.createElement('button');open.type='button';open.className='cp-btn';open.textContent='Abrir atividades do dia';activityPanel.insertBefore(open,content);
         open.onclick=()=>{display();print.hidden=false;void track('atividades',select.value);};
         select.onchange=()=>{content.replaceChildren();print.hidden=true;};
@@ -360,8 +362,8 @@
  }
  function openSchoolAgenda(){
   const dialog=document.createElement('dialog');
-  dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
-  dialog.innerHTML='<button type="button" class="cp-btn soft" data-close>Fechar</button><h2>Agenda das famílias</h2><p data-status role="status"></p><div data-body></div>';
+  dialog.className='mc-agenda';dialog.style.cssText='width:min(92vw,44rem);max-height:85vh;overflow:auto;border:1px solid #aec1cf;border-radius:16px;padding:24px';
+  dialog.innerHTML='<button type="button" class="cp-btn soft" data-close>Fechar</button><h2>'+(role==='gestao'?'Revisão das atividades':'Minhas atividades')+'</h2><p data-status role="status"></p><div data-body></div>';
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
   const status=dialog.querySelector('[data-status]'),body=dialog.querySelector('[data-body]'),managerView=role==='gestao',selectedYear=year;
   const call=input=>api('school-agenda',input,'year='+selectedYear);
@@ -373,21 +375,24 @@
     body.innerHTML='';
     const chosen=new Map();
     const dateNow=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Fortaleza'}).format(new Date());
-    function editor(post=null,batch=false){
+    async function editor(post=null,batch=false){
+     const tools=await materials();
      body.querySelector('.mc-lesson-form')?.remove();
      const form=document.createElement('form');form.className='cp-auth mc-lesson-form';
      const field=(label,name,type,value='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(value)+'" '+attrs+'></label>';
+     const taskBlock=(kind,label,name,linkName,text,url)=>'<fieldset class="mc-task mc-'+kind+'" data-material-kind="'+kind+'"><legend>'+label+'</legend><label>Orientações<textarea name="'+name+'" maxlength="8000" placeholder="Escreva as orientações para a turma">'+safe(text||'')+'</textarea></label>'+field('Link complementar',linkName,'url',url)+'<label class="mc-picker">Anexar arquivos <small>PDF ou PNG · até 15 MB por arquivo</small><input type="file" accept=".pdf,.png,application/pdf,image/png" multiple></label><ul aria-label="Arquivos selecionados"></ul></fieldset>';
      form.innerHTML='<h3>'+(batch?'Reagendar aulas':post?'Editar aula':'Nova aula')+'</h3>'+
       field('Data da aula','date','date',post?.date||dateNow,'required')+
       (batch?'':'<label>Turma<select name="className">'+result.classes.map(c=>'<option '+(post?.className===c?'selected':'')+'>'+safe(c)+'</option>').join('')+'</select></label>'+
        field('Disciplina','subject','text',post?.subject,'maxlength="100" required')+
        field('Título da aula','title','text',post?.title,'maxlength="150" required')+
        '<fieldset><legend>Horários da aula</legend>'+Array.from({length:10},(_,i)=>'<label style="display:inline-flex;gap:4px;margin:6px"><input type="checkbox" name="period" value="'+(i+1)+'" '+((post?.periods||'').split(',').includes(String(i+1))?'checked':'')+'>'+ (i+1)+'ª</label>').join('')+'</fieldset>'+
-       '<label>Atividade de classe<textarea name="text" maxlength="8000">'+safe(post?.text||'')+'</textarea></label>'+field('Link de classe ou arquivo no Drive','classUrl','url',post?.classUrl)+
-       '<label>Atividade de casa<textarea name="home" maxlength="8000">'+safe(post?.home||'')+'</textarea></label>'+field('Link de casa ou arquivo no Drive','homeUrl','url',post?.homeUrl))+
+       taskBlock('classe','Atividade de classe','text','classUrl',post?.text,post?.classUrl)+
+       taskBlock('casa','Atividade de casa','home','homeUrl',post?.home,post?.homeUrl))+
       '<label>Liberação para a família<select name="mode"><option value="now">Assim que aprovada</option><option value="later">Agendar data e hora</option></select></label>'+field('Data e hora · Fortaleza','release','datetime-local',post?.release?.slice(0,16))+
       '<button class="cp-btn">'+(batch?'Confirmar reagendamento':post?'Salvar e enviar para revisão':'Enviar para aprovação')+'</button>'+
       (!batch&&(!post||post.status==='rascunho')?'<button type="submit" value="draft" formnovalidate class="cp-btn soft">Salvar rascunho</button>':'');
+     const upload=tools.fileEditor(form,post?.files,api);
      body.prepend(form);const mode=form.elements.mode,release=form.elements.release;
      mode.value=post?.release?'later':'now';
      const toggle=()=>{release.required=mode.value==='later';release.parentElement.hidden=!release.required;};mode.onchange=toggle;toggle();
@@ -398,8 +403,9 @@
       if(draft&&!String(fields.get('title')||'').trim()){status.textContent='Digite um título para localizar seu rascunho.';form.elements.title.focus();return;}
       if(!batch&&!draft&&!periods){status.textContent='Marque pelo menos um horário de aula.';return;}
       const buttons=form.querySelectorAll('button');for(const btn of buttons)btn.disabled=true;
-      try{await call({...Object.fromEntries(fields),periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':draft?'draft':'lesson',items});await refreshAgenda();}
-      catch(e){status.textContent=e.message;for(const btn of buttons)btn.disabled=false;}
+      form.inert=true;
+      try{const fileIds=batch?undefined:await upload(status);await call({...Object.fromEntries(fields),fileIds,periods,release:release.required?release.value+'-03:00':'',operation:batch?'reschedule':draft?'draft':'lesson',items});await refreshAgenda();}
+      catch(e){status.textContent=e.message;for(const btn of buttons)btn.disabled=false;}finally{form.inert=false;}
      };
      form.scrollIntoView({block:'nearest'});form.elements.date.focus();
     }
@@ -413,7 +419,7 @@
        body.prepend(list);
       }catch(e){status.textContent=e.message;}
      });
-     button(body,'Nova aula',()=>editor());
+     button(body,'Nova aula',()=>editor());body.lastElementChild.classList.add('mc-compose');
      button(body,'Reagendar selecionadas',()=>{if(chosen.size)editor(null,true);else status.textContent='Selecione ao menos uma aula.';});
     }else if(!result.classes.length){const msg=document.createElement('p');msg.textContent='Ainda não há alunos com matrícula confirmada neste ano.';body.append(msg);}
     if(!result.posts.length){const msg=document.createElement('p');msg.textContent='Nenhuma aula registrada.';body.append(msg);}
@@ -434,6 +440,7 @@
      const card=document.createElement('article');body.append(card);cards.push({card,post});
      card.innerHTML='<h3>'+safe(post.title)+'</h3><p>'+safe(post.date||'')+' · '+safe(post.className)+' · '+safe(post.subject)+(post.periods?' · Horários: '+safe(post.periods):'')+'</p><p style="white-space:pre-wrap">'+safe(post.text)+'</p>'+(post.home?'<p>Casa: '+safe(post.home)+'</p>':'')+'<small>'+safe(labels[post.status]||post.status)+' · '+post.recipients+' destinatários</small>';
      for(const [label,url] of [['Material de classe',post.classUrl],['Material de casa',post.homeUrl]])if(/^https:\/\//i.test(url||'')){const link=document.createElement('a');link.href=url;link.textContent=label;link.target='_blank';link.rel='noopener noreferrer';card.append(' ',link);}
+     (await materials()).addDownloads(card,post.files,(fileId,index)=>call({operation:'read-file',postId:post.id,fileId,index}));
      if(!managerView&&post.kind==='aula'){
       const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Selecionar '+post.title);card.prepend(check);check.onchange=()=>{if(check.checked)chosen.set(post.id,{id:post.id,revision:post.revision});else chosen.delete(post.id);};
       const menu=document.createElement('details');menu.innerHTML='<summary aria-label="Opções da aula">•••</summary>';card.append(menu);button(menu,'Editar aula',()=>editor(post));button(menu,'Reagendar aula',()=>{chosen.clear();for(const box of body.querySelectorAll('article input[type=checkbox]'))box.checked=false;check.checked=true;chosen.set(post.id,{id:post.id,revision:post.revision});editor(post,true);});
