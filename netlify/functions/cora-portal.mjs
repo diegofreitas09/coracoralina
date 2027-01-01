@@ -376,7 +376,7 @@ export default async function handler(request,context){
     if(roster.some(s=>s!==student&&String(s[3]).toLowerCase()===String(student[3]).toLowerCase()))return answer({error:'Login duplicado na turma ou no ano. Confira o cadastro.'},409);
     if(input.operation==='student-first-access'&&student[6])return answer({error:'Acesso já emitido.'},409);
     try{return answer({password:await issueStudentPassword(student,index,input.operation==='student-first-access')},200,{'Cache-Control':'no-store'});}
-    catch{return answer({error:'Confira o login, o vínculo e a permissão da conta de serviço no Firebase.'},503);}
+    catch(err){return answer({error:err?.cardMessage||'A emissão não foi confirmada. Verifique a conexão do servidor e o registro da matrícula.'},503);}
    }
    const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
    if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
