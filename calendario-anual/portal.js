@@ -102,7 +102,7 @@
       $('#cpFamilyForm').hidden=true;
       $('#cpFamilyStatus').textContent='Agenda escolar';
       const results=$('#cpFamilyResults');
-      results.innerHTML='<nav aria-label="Serviços da escola"><a href="https://app.sae.digital/" target="_blank" rel="noopener noreferrer">AVA SAE Digital</a> · <a href="https://meu.isaac.com.br/" target="_blank" rel="noopener noreferrer">Meu Arco · Financeiro</a></nav>';
+      results.innerHTML='<nav aria-label="Serviços da escola"><a href="https://app.sae.digital/" target="_blank" rel="noopener noreferrer">AVA SAE Digital</a> <a href="https://meu.isaac.com.br/" target="_blank" rel="noopener noreferrer">Meu Arco · Financeiro</a></nav>';
       const change=document.createElement('form');
       change.innerHTML='<details><summary>Alterar minha senha</summary><label>Nova senha <input type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button type="submit">Salvar senha</button></details>';
       results.append(change);
@@ -114,7 +114,7 @@
       };
       for(const student of result.students){
         const section=document.createElement('section');
-        results.append(section);
+        section.className='mc-student-agenda';results.insertBefore(section,change);
         void import('./teacher-portraits.mjs').then(m=>m.familySchedule(section,student)).catch(()=>{});
         if(student.profile==='Aluno'){
          const profile=document.createElement('div');section.after(profile);
@@ -130,13 +130,15 @@
         }
         const activities=student.posts.filter(p=>['classe','casa'].includes(p.kind));
         const days=[...new Set(activities.map(p=>p.date||'Sem data'))].sort().reverse();
-        section.innerHTML='<h2>'+safe(student.name)+' · '+safe(student.className)+'</h2>';
+        section.innerHTML='<header class="mc-family-id"><span>'+safe(student.className)+'</span><h2>'+safe(student.name)+'</h2></header>';
         const track=(event,item)=>api('family-event',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,event,item}).catch(()=>{if(seq===familyRequest)$('#cpFamilyStatus').textContent='Não foi possível registrar esta ação. Atualize o acesso para continuar o acompanhamento.';});
         const navigation=document.createElement('nav');navigation.setAttribute('aria-label','Agenda de '+student.name);section.append(navigation);
         const panels=[];
         function addPanel(label,total){
          const panel=document.createElement('div'),button=document.createElement('button');
-         button.type='button';button.className='cp-btn soft';button.textContent=label+' ('+total+')';
+         button.type='button';button.className='mc-area-tile';panel.className='mc-agenda-pane';
+         const paths=['M4 4h6l2 2 2-2h6v15h-6l-2 2-2-2H4z M12 6v15','M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18','M3 5h18v12H9l-5 4v-4H3z M7 9h10 M7 13h7','M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6','M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4'];
+         button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[panels.length]+'"/></svg></span><span>'+safe(label)+'</span><small>'+total+'</small>';
          const first=panels.length===0;button.setAttribute('aria-pressed',String(first));panel.hidden=!first;
          button.onclick=()=>{for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
          navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
@@ -152,7 +154,7 @@
           const entries=list.filter(e=>group!=='Avaliações'||(e.stage||null)===stage);
           if(group==='Avaliações'&&(stage||entries.length)){const h=document.createElement('h4');h.textContent=stage?stage+'ª etapa':'Outras avaliações';details.append(h);}
           if(!entries.length){if(stage||group!=='Avaliações'){const empty=document.createElement('p');empty.textContent='Nenhuma data publicada.';details.append(empty);}continue;}
-          for(const e of entries){const row=document.createElement('p');row.textContent=e.title+' · '+(e.dates.length?e.dates.map(dateLabel).join(', '):dateLabel(e.start)+(e.end!==e.start?' a '+dateLabel(e.end):''))+(e.operation?' · '+e.operation:'');details.append(row);}
+          for(const e of entries){const row=document.createElement('p');row.className='mc-event-line';const title=document.createElement('strong');title.textContent=e.title;row.append(title);const dates=e.dates.length?e.dates.map(dateLabel):[dateLabel(e.start)+(e.end!==e.start?' a '+dateLabel(e.end):'')];for(const value of dates){const chip=document.createElement('span');chip.textContent=value;row.append(chip);}if(e.operation){const note=document.createElement('small');note.textContent=e.operation;row.append(note);}details.append(row);}
          }
         }
         const footnote=document.createElement('small');footnote.textContent='* As datas podem sofrer alterações durante o ano letivo.';calendarPanel.append(footnote);
