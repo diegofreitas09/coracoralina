@@ -1,3 +1,4 @@
+import {readAudience,resolveAudience,recipientMatches} from './lib/cora-lesson-audience.mjs';
 import {uploadPart,decodeMaterials,lessonMaterials,materialPart} from './lib/cora-lesson-files.mjs';
 import {accessDashboard} from './lib/cora-access-dashboard.mjs';
 import {familyCalendar} from './lib/cora-family-calendar.mjs';
@@ -241,8 +242,8 @@ export default async function handler(request,context){
     return updated.ok?answer({ok:true}):answer({error:'Entre novamente e confira os requisitos da senha.'},400);
    }
    const accounts=children.map(s=>{
-    const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
-    return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
+    const deliveries=recipients.filter(r=>r[2]===s[0]);
+    return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>deliveries.some(r=>recipientMatches(r,p))&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
       const base={id:p[0],title:p[6],periods:p[12]||'',subject:p[3],date:p[8]||String(p[11]).slice(0,10)};
       return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15],files:decodeMaterials(p[19]).filter(f=>f.kind==='classe')},{...base,kind:'casa',text:p[13],url:p[16],files:decodeMaterials(p[19]).filter(f=>f.kind==='casa')}].filter(item=>item.text||item.url||item.files?.length):[{...base,kind:p[5],text:p[7]}];
     })};
@@ -355,7 +356,7 @@ export default async function handler(request,context){
     const events=await familyAccessRows(), ids=new Set(roster.map(s=>s[0]));
     return answer({students:roster.map(s=>({id:s[0],name:s[2],email:s[3],issued:Boolean(s[6]),className:s[5],status:s[7],contacts:links.filter(l=>l[0]===s[0]).map(l=>({id:l[1],email:l[3],status:l[2]}))})),
      events:events.filter(e=>ids.has(e[4])&&String(e[1]).startsWith(year)).map(e=>({time:e[1],user:e[2],profile:e[3],student:e[4],event:e[6],item:e[7]})),
-     posts:posts.filter(p=>p[1]===year&&p[9]==='publicada'&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).map(p=>({id:p[0],title:p[6],kind:p[5],text:p[7],date:p[8],home:p[13],className:p[2],audience:[...new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda'&&r[4]).map(r=>r[2]))]}))},200,{'Cache-Control':'no-store'});
+     posts:posts.filter(p=>p[1]===year&&p[9]==='publicada'&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).map(p=>({id:p[0],title:p[6],kind:p[5],text:p[7],date:p[8],home:p[13],className:p[2],audience:[...new Set(recipients.filter(r=>recipientMatches(r,p)).map(r=>r[2]))]}))},200,{'Cache-Control':'no-store'});
    }
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json(),id=crypto.randomUUID(),stamp=new Date().toISOString();
@@ -404,7 +405,7 @@ export default async function handler(request,context){
     const permitted=new Set(timetable.lessons.filter(l=>ownGroups.has(l.groupKey)).map(l=>timetable.classes[l.classId]));
     classes=classes.filter(c=>permitted.has(c));
    }
-   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],files:decodeMaterials(p[19]),status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
+   if(request.method==='GET')return answer({classes,roster:enrolled.filter(s=>classes.includes(s[5])).map(s=>({id:s[0],name:s[2],className:s[5]})),posts:own.map(p=>({id:p[0],audience:readAudience(p[20]),className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],files:decodeMaterials(p[19]),status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>recipientMatches(r,p)).map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json();
    if(input.operation==='read-file'){
@@ -423,7 +424,7 @@ export default async function handler(request,context){
      const index=posts.findIndex(p=>p[0]===item.id&&p[1]===String(year)&&p[4]===member.id&&p[5]==='aula');
      if(index<0||!classes.includes(posts[index][2]))return answer({error:'Aula indisponível.'},403);
      if(posts[index][17]!==item.revision)return answer({error:'A aula foi alterada. Atualize o painel.'},409);
-     const row=Array.from({length:20},(_,i)=>posts[index][i]||'');
+     const row=Array.from({length:21},(_,i)=>posts[index][i]||'');
      row[8]=date;row[14]=release;row[17]=stamp;
      changes.push({index,row});
     }
@@ -442,7 +443,9 @@ export default async function handler(request,context){
     let files;try{files=await lessonMaterials(member.id,input.fileIds,previous?.[19]);}catch(e){return answer({error:e.message},400);}
     if(!draft&&(!subject||!periods||!(lesson||home||input.classUrl||input.homeUrl||files.length)))return answer({error:'Informe disciplina, horários e atividade para enviar à coordenação.'},400);
     if(previous&&previous[9]!=='rascunho'&&input.className!==previous[2])return answer({error:'Crie uma nova aula para mudar de turma.'},400);
-    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,draft?'rascunho':'enviada','','',periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp,JSON.stringify(files)];
+    const audience=input.audience===undefined?readAudience(previous?.[20]):input.audience;
+    let audienceIds;try{audienceIds=resolveAudience(audience,enrolled,input.className);}catch(e){return answer({error:e.message},400);}
+    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,draft?'rascunho':'enviada','','',periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp,JSON.stringify(files),JSON.stringify(audience.mode==='class'?{mode:'class'}:{mode:'selected',ids:audienceIds})];
     if(previous)await updateLessonRows([{index:changes[0].index,row}]);else await appendFamilyActivity(row);
     return answer({ok:true});
    }
@@ -458,7 +461,7 @@ export default async function handler(request,context){
     if(index<0)return answer({error:'Atividade não encontrada.'},404);
     const post=posts[index];if(post[9]==='publicada')return answer({ok:true});
     if(post[9]!=='enviada')return answer({error:'Atividade fora da fila de aprovação.'},409);
-    const ids=[...new Set(enrolled.filter(s=>s[5]===post[2]).map(s=>s[0]))];
+    let ids;try{ids=resolveAudience(readAudience(post[20]),enrolled,post[2]);}catch(e){return answer({error:'A matrícula de um destinatário mudou. Peça ao professor para revisar a seleção.'},409);}
     if(!ids.length)return answer({error:'Confirme os alunos desta turma antes de publicar.'},409);
     const stamp=new Date().toISOString();
     await publishFamilyActivity(index+2,ids.map(id=>[post[0],'agenda',id,post[2],stamp]),stamp);
