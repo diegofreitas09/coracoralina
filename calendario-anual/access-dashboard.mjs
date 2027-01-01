@@ -1,11 +1,12 @@
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
-export async function showDashboard(api,year){
+export async function showDashboard(api,year,scope){
  const dialog=element('dialog');dialog.style.cssText='width:min(95vw,58rem);max-height:85vh;overflow:auto;border-radius:14px;padding:1.5rem';
  const close=element('button','Fechar'),refresh=element('button','Atualizar'),title=element('h2','Painel de acessos'),status=element('p','Consultando registros…'),profile=element('select'),group=element('select'),search=element('input'),content=element('div');
  const label=(name,input)=>{const node=element('label',name+' ');node.append(input);return node;};
  const groupLabel=label('Turma',group);profile.add(new Option('Alunos','students'));profile.add(new Option('Professores','teachers'));
+ if(scope){profile.value=scope;title.textContent=scope==='teachers'?'Acessos dos professores':'Acessos dos alunos';}
  search.type='search';status.setAttribute('role','status');content.style.overflowX='auto';
- dialog.append(close,title,label('Perfil',profile),groupLabel,label('Pesquisar nome',search),refresh,status,content);
+ dialog.append(close,title,...(scope?[]:[label('Perfil',profile)]),groupLabel,label('Pesquisar nome',search),refresh,status,content);
  document.body.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
  let data;const formatter=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'});
  function draw(){
