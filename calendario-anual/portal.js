@@ -106,6 +106,9 @@
       const change=document.createElement('form');
       change.innerHTML='<details><summary>Alterar minha senha</summary><label>Nova senha <input type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button type="submit">Salvar senha</button></details>';
       results.append(change);
+      const device=document.createElement('aside');device.className='mc-device-card';
+      device.innerHTML='<h3>Meu Cora no celular</h3><p>Adicione a agenda à tela inicial para abrir suas atividades.</p>';
+      const install=document.createElement('button');install.type='button';install.innerHTML=cpTeamIcon('download')+(isHomeScreenApp()?'Aplicativo instalado':'Instalar aplicativo');install.disabled=isHomeScreenApp();install.onclick=showAppInstallGuide;device.append(install);results.insertBefore(device,change);
       change.onsubmit=async e=>{
        e.preventDefault();const button=change.querySelector('button');button.disabled=true;
        try{await api('family-change-password',{email:$('#cpFamilyEmail').value,token:result.token,newPassword:change.querySelector('input').value});
@@ -115,18 +118,18 @@
       for(const student of result.students){
         const section=document.createElement('section');
         section.className='mc-student-agenda';results.insertBefore(section,change);
-        void import('./teacher-portraits.mjs').then(m=>m.familySchedule(section,student)).catch(()=>{});
+        void import('./teacher-portraits.mjs?v=photo2').then(m=>m.familySchedule(section,student)).catch(()=>{});
         if(student.profile==='Aluno'){
          const profile=document.createElement('div');section.after(profile);
          const studentApi=(action,body={})=>api(action,{...body,email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id});
-         void import('./teacher-portraits.mjs').then(m=>m.mountProfile(profile,(_,body)=>studentApi('student-photo',body),true)).catch(()=>{});
-         const notify=document.createElement('button');notify.type='button';notify.textContent='Ativar lembrete das aulas no celular';profile.append(notify);
-         notify.onclick=async()=>{try{
+         void import('./teacher-portraits.mjs?v=photo2').then(m=>m.mountProfile(profile,(_,body)=>studentApi('student-photo',body),true)).catch(()=>{});
+         const notify=document.createElement('button');notify.type='button';notify.className='mc-notify';notify.innerHTML=cpTeamIcon('bell')+'Ativar notificações das aulas';device.append(notify);const feedback=document.createElement('p');feedback.setAttribute('role','status');device.append(feedback);
+         notify.onclick=async()=>{if(isIOSDevice()&&!isHomeScreenApp()){showAppInstallGuide();return;}notify.disabled=true;try{
           if(!('Notification' in window)||!('serviceWorker' in navigator)||await Notification.requestPermission()!=='granted')throw Error('Ative as notificações deste aplicativo no aparelho.');
           const {publicKey}=await studentApi('student-push'),reg=await navigator.serviceWorker.ready;
           const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8(publicKey)});
           await studentApi('student-push',{subscription:sub.toJSON()});notify.textContent='Lembrete ativado neste aparelho';
-         }catch(e){$('#cpFamilyStatus').textContent=e.message;}};
+         }catch(e){feedback.textContent=e.message;notify.disabled=false;}};
         }
         const activities=student.posts.filter(p=>['classe','casa'].includes(p.kind));
         const days=[...new Set(activities.map(p=>p.date||'Sem data'))].sort().reverse();
@@ -1121,7 +1124,7 @@
   $('#cpWelcomeEnablePush')?.addEventListener('click',enableLocalNotifications);
   $('#cpWelcomeInstallIOS')?.addEventListener('click',showAppInstallGuide);
  }
- async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><div id="cpTeacherPortrait"></div><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;void import('./teacher-portraits.mjs').then(m=>m.mountProfile($('#cpTeacherPortrait'),api)).catch(()=>{});void api('teacher-tomorrow').then(({notice})=>{const host=$('#cpTeacherPortrait');if(notice&&host){const line=document.createElement('p');line.style.whiteSpace='pre-line';line.textContent=notice.body;host.prepend(line);}}).catch(()=>{});$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
+ async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><div id="cpTeacherPortrait"></div><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;void import('./teacher-portraits.mjs?v=photo2').then(m=>m.mountProfile($('#cpTeacherPortrait'),api)).catch(()=>{});void api('teacher-tomorrow').then(({notice})=>{const host=$('#cpTeacherPortrait');if(notice&&host){const line=document.createElement('p');line.style.whiteSpace='pre-line';line.textContent=notice.body;host.prepend(line);}}).catch(()=>{});$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
  async function refresh(){try{const [result,identity]=await Promise.all([api('state',undefined,'year='+year),api('delivery-profile',undefined,'year='+year).catch(()=>({identified:false,statuses:{}}))]);teacherProfile=identity.identified?identity:null;availableYears=Array.isArray(result.availableYears)?result.availableYears:[2026];data=result.publication;
     const newNoticeIds=new Set(activeNotices().map(n=>String(n.id)));
     const knownIds=seenPublicationIds.get(year);
