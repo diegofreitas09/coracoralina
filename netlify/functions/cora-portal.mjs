@@ -1,3 +1,4 @@
+import {uploadPart,decodeMaterials,lessonMaterials,materialPart} from './lib/cora-lesson-files.mjs';
 import {accessDashboard} from './lib/cora-access-dashboard.mjs';
 import {familyCalendar} from './lib/cora-family-calendar.mjs';
 import {registerStudentDevice} from './lib/cora-student-push.mjs';
@@ -194,7 +195,7 @@ export default async function handler(request,context){
  if(!configured())return answer({error:'Configuracao segura pendente: definir as tres variaveis CORA_* nas configuracoes protegidas do Netlify.',configured:false},503);
  if(!originAllowed(request))return answer({error:'Origem não autorizada'},403);
 
- if(['family-agenda','family-reset','family-event','family-change-password','student-photo','student-push'].includes(action)){
+ if(['family-agenda','family-reset','family-event','family-change-password','student-photo','student-push','family-file'].includes(action)){
   if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
   const key=process.env.CORA_FAMILY_FIREBASE_API_KEY;
   if(!key)return answer({error:'A escola ainda está configurando o acesso de famílias e alunos.'},503);
@@ -205,7 +206,7 @@ export default async function handler(request,context){
    const reset=action==='family-reset';
    const tracking=action==='family-event';
    const changing=action==='family-change-password';
-   const authenticatedAction=tracking||changing||action==='student-photo'||action==='student-push';
+   const authenticatedAction=tracking||changing||action==='student-photo'||action==='student-push'||action==='family-file';
    const method=authenticatedAction?'lookup':reset?'sendOobCode':'signInWithPassword';
    const identity=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
@@ -243,10 +244,17 @@ export default async function handler(request,context){
     const allowed=new Set(recipients.filter(r=>r[2]===s[0]&&norm(r[1])==='agenda'&&r[4]).map(r=>r[0]));
     return {id:s[0],profile:s[6]===user.localId&&norm(s[3])===email?'Aluno':'Responsável',name:s[2],className:s[5],posts:posts.filter(p=>allowed.has(p[0])&&p[1]===s[4]&&p[2]===s[5]&&['publicada','publicado','liberada','liberado'].includes(norm(p[9]))&&p[11]&&(!p[14]||Date.parse(p[14])<=Date.now())).flatMap(p=>{
       const base={id:p[0],title:p[6],periods:p[12]||'',subject:p[3],date:p[8]||String(p[11]).slice(0,10)};
-      return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15]},{...base,kind:'casa',text:p[13],url:p[16]}].filter(item=>item.text||item.url):[{...base,kind:p[5],text:p[7]}];
+      return p[5]==='aula'?[{...base,kind:'classe',text:p[7],url:p[15],files:decodeMaterials(p[19]).filter(f=>f.kind==='classe')},{...base,kind:'casa',text:p[13],url:p[16],files:decodeMaterials(p[19]).filter(f=>f.kind==='casa')}].filter(item=>item.text||item.url||item.files?.length):[{...base,kind:p[5],text:p[7]}];
     })};
    });
    const now=new Date().toISOString(), makeRow=(student,event,item)=>[crypto.randomUUID(),now,user.localId,student.profile,student.id,student.className,event,item||'',''];
+   if(action==='family-file'){
+    const student=accounts.find(a=>a.id===input.studentId);
+    const material=student?.posts.filter(p=>p.id===input.postId).flatMap(p=>p.files||[]).find(f=>f.id===input.fileId);
+    const part=await materialPart(material,input.index);if(!part)return answer({error:'Arquivo indisponível.'},403);
+    if(input.index===0)await recordFamilyEvents([makeRow(student,'download_solicitado',input.fileId)]);
+    return answer(part,200,{'Cache-Control':'no-store'});
+   }
    if(tracking){
     const student=accounts.find(s=>s.id===input.studentId);
     if(!student)return answer({error:'Aluno fora do vínculo.'},403);
@@ -375,6 +383,10 @@ export default async function handler(request,context){
    return answer({ok:true});
   }catch(err){return answer({error:sheetsDiagnostic(err)},503)}
  }
+ if(action==='upload-lesson-file'){
+  if(member?.profile!=='Professor'||request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Envio exclusivo do professor.'},403);
+  try{return answer(await uploadPart(member.id,await request.json()));}catch(e){return answer({error:e.message},400);}
+ }
  if(action==='school-agenda'){
   const manager=role==='gestao';
   if(!manager&&(!member||member.profile!=='Professor'&&member.profile!=='Coordenação'))return answer({error:'Use sua conta individual da escola.'},403);
@@ -392,9 +404,13 @@ export default async function handler(request,context){
     const permitted=new Set(timetable.lessons.filter(l=>ownGroups.has(l.groupKey)).map(l=>timetable.classes[l.classId]));
     classes=classes.filter(c=>permitted.has(c));
    }
-   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
+   if(request.method==='GET')return answer({classes,posts:own.map(p=>({id:p[0],className:p[2],subject:p[3],kind:p[5],title:p[6],text:p[7],date:p[8],periods:p[12],home:p[13],release:p[14],classUrl:p[15],homeUrl:p[16],revision:p[17],submitted:p[18],files:decodeMaterials(p[19]),status:p[9]==='publicada'&&Date.parse(p[14])>Date.now()?'agendada':p[9],recipients:new Set(recipients.filter(r=>r[0]===p[0]&&r[1]==='agenda').map(r=>r[2])).size}))},200,{'Cache-Control':'no-store'});
    if(request.method!=='POST'||request.headers.get('x-cora-request')!=='portal')return answer({error:'Solicitação inválida.'},403);
    const input=await request.json();
+   if(input.operation==='read-file'){
+    const post=own.find(p=>p[0]===input.postId),f=decodeMaterials(post?.[19]).find(f=>f.id===input.fileId);
+    const part=await materialPart(f,input.index);return part?answer(part,200,{'Cache-Control':'no-store'}):answer({error:'Arquivo indisponível.'},403);
+   }
    if(['lesson','draft','reschedule'].includes(input.operation)&&!manager){
     const stamp=new Date().toISOString(), date=String(input.date||''), release=String(input.release||'');
     const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -407,7 +423,7 @@ export default async function handler(request,context){
      const index=posts.findIndex(p=>p[0]===item.id&&p[1]===String(year)&&p[4]===member.id&&p[5]==='aula');
      if(index<0||!classes.includes(posts[index][2]))return answer({error:'Aula indisponível.'},403);
      if(posts[index][17]!==item.revision)return answer({error:'A aula foi alterada. Atualize o painel.'},409);
-     const row=Array.from({length:19},(_,i)=>posts[index][i]||'');
+     const row=Array.from({length:20},(_,i)=>posts[index][i]||'');
      row[8]=date;row[14]=release;row[17]=stamp;
      changes.push({index,row});
     }
@@ -423,9 +439,10 @@ export default async function handler(request,context){
     const periods=String(input.periods||'');
     if(changes.length>1||!classes.includes(input.className)||!title||!validLink(input.classUrl)||!validLink(input.homeUrl))return answer({error:'Confira o título, a turma e os materiais.'},400);
     if(periods&&!/^(10|[1-9])(,(10|[1-9]))*$/.test(periods))return answer({error:'Horários inválidos.'},400);
-    if(!draft&&(!subject||!periods||!(lesson||home||input.classUrl||input.homeUrl)))return answer({error:'Informe disciplina, horários e atividade para enviar à coordenação.'},400);
+    let files;try{files=await lessonMaterials(member.id,input.fileIds,previous?.[19]);}catch(e){return answer({error:e.message},400);}
+    if(!draft&&(!subject||!periods||!(lesson||home||input.classUrl||input.homeUrl||files.length)))return answer({error:'Informe disciplina, horários e atividade para enviar à coordenação.'},400);
     if(previous&&previous[9]!=='rascunho'&&input.className!==previous[2])return answer({error:'Crie uma nova aula para mudar de turma.'},400);
-    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,draft?'rascunho':'enviada','','',periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp];
+    const row=[previous?.[0]||crypto.randomUUID(),year,input.className,subject,member.id,'aula',title,lesson,date,draft?'rascunho':'enviada','','',periods,home,release,input.classUrl||'',input.homeUrl||'',stamp,previous?.[18]||stamp,JSON.stringify(files)];
     if(previous)await updateLessonRows([{index:changes[0].index,row}]);else await appendFamilyActivity(row);
     return answer({ok:true});
    }
