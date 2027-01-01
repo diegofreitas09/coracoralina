@@ -95,7 +95,7 @@ export async function syncEmployeesToSheets(members){
 }
 
 export async function readFamilyAgendaRows(){
- const ranges=['Alunos!A2:H',"'Vínculos familiares'!A2:D",'Destinatários!A2:E','Agendas!A2:S'];
+ const ranges=['Alunos!A2:H',"'Vínculos familiares'!A2:D",'Destinatários!A2:E','Agendas!A2:T'];
  const query=new URLSearchParams();
  for(const range of ranges)query.append('ranges',range);
  const result=await sheetsCall(await oauthToken(),base('1CAAoGA3fPO3YzOXGoZk4HjMU1sJlBMFhvz0PiZCDZLA')+'/values:batchGet?'+query);
