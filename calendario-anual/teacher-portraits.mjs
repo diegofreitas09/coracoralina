@@ -40,19 +40,23 @@ export async function mountProfile(host,api,student=false){
  draw();host.append(box);
 }
 export function familySchedule(section,student){
- if(student.scheduleUnavailable){section.append(el('p','Horário indisponível no momento.'));return;}
- const data=student.schedule;if(!data)return;
- const details=el('details');details.className='mc-week-card';details.append(el('summary','Horário semanal de 2027 · '+student.className));
+ const data=student.schedule;
+ if(!data?.lessons?.length){section.append(el('p',student.scheduleUnavailable?'Horário indisponível no momento.':'A grade desta turma ainda não tem aulas publicadas.'));return;}
+ const names=['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira'];
+ const weekday=new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'America/Fortaleza'}).format(new Date());
+ let day=Math.max(0,['Mon','Tue','Wed','Thu','Fri'].indexOf(weekday));
+ const controls=el('div'),prev=el('button','‹ Anterior'),next=el('button','Próximo ›'),page=el('section');
+ controls.className='mc-device-card';page.className='mc-week-card';page.setAttribute('aria-live','polite');
+ prev.type=next.type='button';controls.append(prev,next);section.append(controls,page);
  const time=n=>String(Math.floor(n/60)).padStart(2,'0')+'h'+String(n%60).padStart(2,'0');
- for(const [day,name] of ['Segunda','Terça','Quarta','Quinta','Sexta'].entries()){
-  details.append(el('h4',name+'-feira'));
-  const lessons=data.lessons.filter(l=>l.day===day);
-  if(!lessons.length)details.append(el('p','Sem aulas'));
-  for(const lesson of lessons){
-   const teacher=data.teachers[lesson.groupKey],row=el('article');row.className='ch-lesson';
+ function draw(){
+  page.replaceChildren(el('h3',names[day]),el('small',student.className+' · '+(day+1)+' de 5'));
+  const lessons=data.lessons.filter(l=>l.day===day).sort((a,b)=>a.start-b.start);
+  if(!lessons.length)page.append(el('p','Sem aulas neste dia.'));
+  lessons.forEach((lesson,i)=>{const teacher=data.teachers[lesson.groupKey],row=el('article');
    if(teacher?.photo)row.append(photo(teacher.photo));
-   row.append(el('small',time(lesson.start)+' – '+time(lesson.end)),el('strong',lesson.subject),el('span',teacher?.name||'Professor a definir'));details.append(row);
-  }
+   row.append(el('small',(i+1)+'ª aula · '+time(lesson.start)+' – '+time(lesson.end)),el('strong',lesson.subject),el('span',teacher?.name||'Professor a definir'));page.append(row);});
+  prev.disabled=day===0;next.disabled=day===4;
  }
- section.append(details);
+ prev.onclick=()=>{if(day>0){day--;draw();}};next.onclick=()=>{if(day<4){day++;draw();}};draw();
 }
