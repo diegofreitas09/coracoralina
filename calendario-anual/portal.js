@@ -322,7 +322,7 @@
      reset.onclick=async()=>{
       if(!confirm('Gerar nova senha para '+student.name+' ('+student.email+')?'))return;
       reset.disabled=true;credential.textContent='';
-      try{const result=await call({operation:'student-password',studentId:student.id});
+      try{const result=await call({operation:student.issued?'student-password':'student-first-access',studentId:student.id});
        onIssued(student,result.password);draw();
       }catch(err){credential.textContent=err.message;}finally{reset.disabled=false;}
      };
@@ -340,7 +340,16 @@
      if(session.has(student.id)&&!inactive){
       const print=document.createElement('button');print.type='button';print.className='cp-btn';print.textContent='Imprimir acesso individual';
       print.onclick=()=>{try{cards.printCards([{student,password:session.get(student.id)}],selectedYear);}catch(e){state.textContent=e.message;}};
-      credential.append(print);
+      const reveal=document.createElement('button'),secret=document.createElement('code');
+      reveal.type='button';reveal.className='cp-btn soft';reveal.textContent='Mostrar senha emitida';
+      reveal.setAttribute('aria-expanded','false');
+      reveal.onclick=()=>{
+       const show=reveal.getAttribute('aria-expanded')==='false';
+       secret.textContent=show?session.get(student.id)||'':'';
+       reveal.setAttribute('aria-expanded',String(show));
+       reveal.textContent=show?'Ocultar senha':'Mostrar senha emitida';
+      };
+      credential.append(reveal,secret,print);
      }
      const days=new Set([...audience.filter(p=>['aula','classe','casa'].includes(p.kind)).map(p=>p.date),...events.filter(e=>e.event==='atividades').map(e=>e.item)]);
      for(const day of [...days].sort().reverse()){const list=events.filter(e=>e.event==='atividades'&&e.item===day);report.insertAdjacentHTML('beforeend','<p>'+safe(day)+' · Aluno: '+list.filter(e=>e.profile==='Aluno').length+' · Responsável: '+list.filter(e=>e.profile==='Responsável').length+'</p>');}
