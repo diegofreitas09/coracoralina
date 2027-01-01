@@ -148,7 +148,7 @@
         }
         const activityPanel=addPanel('Atividades por dia',days.length);
         const weekly=addPanel('Horário semanal',student.schedule?.lessons?.length||0);
-        void import('./teacher-portraits.mjs?v=week3').then(m=>m.familySchedule(weekly,student)).catch(()=>{weekly.textContent='Não foi possível carregar a grade semanal.';});
+        void import('./teacher-portraits.mjs?v=dias4').then(m=>m.familySchedule(weekly,student)).catch(()=>{weekly.textContent='Não foi possível carregar a grade semanal.';});
         const calendar=student.calendar||[],calendarPanel=addPanel('Calendário escolar',calendar.length);
         const dateLabel=d=>d.split('-').reverse().join('/');
         for(const group of ['Avaliações','Feriados e recessos','Eventos e datas comemorativas']){
