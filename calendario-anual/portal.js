@@ -100,15 +100,16 @@
       const result=await api('family-agenda',{email:$('#cpFamilyEmail').value,password});
       if(seq!==familyRequest)return;
       $('#cpFamilyForm').hidden=true;
-      $('#cpFamilyStatus').textContent='Agenda escolar';
+      $('#cpFamilyStatus').textContent='';
       const results=$('#cpFamilyResults');
       results.innerHTML='<nav aria-label="Serviços da escola"><a href="https://app.sae.digital/" target="_blank" rel="noopener noreferrer">AVA SAE Digital</a> <a href="https://meu.isaac.com.br/" target="_blank" rel="noopener noreferrer">Meu Arco · Financeiro</a></nav>';
       const change=document.createElement('form');
       change.innerHTML='<details><summary>Alterar minha senha</summary><label>Nova senha <input type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><button type="submit">Salvar senha</button></details>';
-      results.append(change);
+      const services=results.querySelector('nav');services.remove();
+      const settings=document.createElement('section');settings.className='mc-settings';settings.hidden=true;settings.innerHTML='<h3>Configurações</h3>';results.append(settings);settings.append(change);
       const device=document.createElement('aside');device.className='mc-device-card';
       device.innerHTML='<h3>Meu Cora no celular</h3><p>Adicione a agenda à tela inicial para abrir suas atividades.</p>';
-      const install=document.createElement('button');install.type='button';install.innerHTML=cpTeamIcon('download')+(isHomeScreenApp()?'Aplicativo instalado':'Instalar aplicativo');install.disabled=isHomeScreenApp();install.onclick=showAppInstallGuide;device.append(install);results.insertBefore(device,change);
+      const install=document.createElement('button');install.type='button';install.innerHTML=cpTeamIcon('download')+(isHomeScreenApp()?'Aplicativo instalado':'Instalar aplicativo');install.disabled=isHomeScreenApp();install.onclick=showAppInstallGuide;device.append(install);settings.append(device);
       change.onsubmit=async e=>{
        e.preventDefault();const button=change.querySelector('button');button.disabled=true;
        try{await api('family-change-password',{email:$('#cpFamilyEmail').value,token:result.token,newPassword:change.querySelector('input').value});
@@ -117,12 +118,13 @@
       };
       for(const student of result.students){
         const section=document.createElement('section');
-        section.className='mc-student-agenda';results.insertBefore(section,change);
+        section.className='mc-student-agenda';results.insertBefore(section,settings);
 
+        const avatar=document.createElement('span');avatar.className='mc-avatar';avatar.textContent=student.name.trim().slice(0,1);
         if(student.profile==='Aluno'){
-         const profile=document.createElement('div');section.after(profile);
+         const profile=document.createElement('div');settings.prepend(profile);
          const studentApi=(action,body={})=>api(action,{...body,email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id});
-         void import('./teacher-portraits.mjs?v=photo2').then(m=>m.mountProfile(profile,(_,body)=>studentApi('student-photo',body),true)).catch(()=>{});
+         void import('./teacher-portraits.mjs?v=home5').then(m=>m.mountProfile(profile,(_,body)=>studentApi('student-photo',body),true,src=>{avatar.replaceChildren();if(src){const img=document.createElement('img');img.alt='';img.src=src;avatar.append(img);}else avatar.textContent=student.name.trim().slice(0,1);})).catch(()=>{});
          const notify=document.createElement('button');notify.type='button';notify.className='mc-notify';notify.innerHTML=cpTeamIcon('bell')+'Ativar notificações das aulas';device.append(notify);const feedback=document.createElement('p');feedback.setAttribute('role','status');device.append(feedback);
          notify.onclick=async()=>{if(isIOSDevice()&&!isHomeScreenApp()){showAppInstallGuide();return;}notify.disabled=true;try{
           if(!('Notification' in window)||!('serviceWorker' in navigator)||await Notification.requestPermission()!=='granted')throw Error('Ative as notificações deste aplicativo no aparelho.');
@@ -133,23 +135,33 @@
         }
         const activities=student.posts.filter(p=>['classe','casa'].includes(p.kind));
         const days=[...new Set(activities.map(p=>p.date||'Sem data'))].sort().reverse();
-        section.innerHTML='<header class="mc-family-id"><span>'+safe(student.className)+'</span><h2>'+safe(student.name)+'</h2></header>';
+        section.innerHTML='<header class="mc-family-id mc-home-head"><div><span>'+safe(student.className)+'</span><h2>Olá, '+safe(student.name)+'</h2></div></header>';
+        const header=section.firstElementChild;header.prepend(avatar);
+        const toggle=document.createElement('button');toggle.type='button';toggle.className='mc-menu-button';toggle.textContent='☰';toggle.setAttribute('aria-label','Menu de ferramentas');header.append(toggle);
+        const home=document.createElement('div');home.className='mc-month';section.append(home);
+        void import('./family-month.mjs').then(m=>m.renderMonth(home,student.calendar||[])).catch(()=>{home.textContent='Calendário indisponível neste momento.';});
         const track=(event,item)=>api('family-event',{email:$('#cpFamilyEmail').value,token:result.token,studentId:student.id,event,item}).catch(()=>{if(seq===familyRequest)$('#cpFamilyStatus').textContent='Não foi possível registrar esta ação. Atualize o acesso para continuar o acompanhamento.';});
-        const navigation=document.createElement('nav');navigation.setAttribute('aria-label','Agenda de '+student.name);section.append(navigation);
+        const navigation=document.createElement('nav');navigation.setAttribute('aria-label','Agenda de '+student.name);header.after(navigation);navigation.hidden=true;
+        function openMenu(open){navigation.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}openMenu(false);toggle.onclick=()=>openMenu(navigation.hidden);
+        const homeButton=document.createElement('button');homeButton.type='button';homeButton.className='mc-area-tile';homeButton.textContent='⌂ Início';navigation.append(homeButton);
         const panels=[];
         function addPanel(label,total){
          const panel=document.createElement('div'),button=document.createElement('button');
          button.type='button';button.className='mc-area-tile';panel.className='mc-agenda-pane';
          const paths=['M4 4h6l2 2 2-2h6v15h-6l-2 2-2-2H4z M12 6v15','M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18','M3 5h18v12H9l-5 4v-4H3z M7 9h10 M7 13h7','M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6','M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4'];
          button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[({'Atividades por dia':0,'Horário semanal':1,'Calendário escolar':1,'Avisos':2,'Roteiros':3,'Lembretes':4})[label]]+'"/></svg></span><span>'+safe(label)+'</span><small>'+total+'</small>';
-         const first=panels.length===0;button.setAttribute('aria-pressed',String(first));panel.hidden=!first;
-         button.onclick=()=>{for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
+         button.setAttribute('aria-pressed','false');panel.hidden=true;
+         button.onclick=()=>{home.hidden=true;settings.hidden=true;openMenu(false);toggle.focus();for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
          navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
         }
         const activityPanel=addPanel('Atividades por dia',days.length);
         const weekly=addPanel('Horário semanal',student.schedule?.lessons?.length||0);
         void import('./teacher-portraits.mjs?v=dias4').then(m=>m.familySchedule(weekly,student)).catch(()=>{weekly.textContent='Não foi possível carregar a grade semanal.';});
         const calendar=student.calendar||[],calendarPanel=addPanel('Calendário escolar',calendar.length);
+        const resetView=()=>{for(const entry of panels){entry.panel.hidden=true;entry.button.setAttribute('aria-pressed','false');}openMenu(false);};
+        homeButton.onclick=()=>{resetView();settings.hidden=true;home.hidden=false;toggle.focus();};
+        const prefs=document.createElement('button');prefs.type='button';prefs.className='mc-area-tile';prefs.textContent='⚙ Configurações';navigation.append(prefs,...services.cloneNode(true).children);
+        prefs.onclick=()=>{resetView();home.hidden=true;settings.hidden=false;settings.setAttribute('tabindex','-1');settings.focus();};
         const dateLabel=d=>d.split('-').reverse().join('/');
         for(const group of ['Avaliações','Feriados e recessos','Eventos e datas comemorativas']){
          const list=calendar.filter(e=>e.group===group),details=document.createElement('details'),summary=document.createElement('summary');
