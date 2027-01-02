@@ -2,7 +2,7 @@ const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text
 function photo(src){
  const img=el('img');img.src=src;img.alt='';img.width=60;img.height=80;img.style.objectFit='cover';return img;
 }
-export async function mountProfile(host,api,student=false){
+export async function mountProfile(host,api,student=false,onSaved=()=>{}){
  const profile=await api('teacher-portrait');
  if(!profile.eligible||!host.isConnected)return;
  const box=el('details'),title=el('summary',student?'Minha foto de aluno':'Minha foto de professor'),status=el('p'),preview=el('div');
@@ -10,7 +10,7 @@ export async function mountProfile(host,api,student=false){
  const input=el('input');input.type='file';input.accept='image/*';input.setAttribute('capture','user');input.hidden=true;
  const gallery=el('input');gallery.type='file';gallery.accept='image/*';gallery.hidden=true;
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
- let saved=profile.photo,pending=null;
+ let saved=profile.photo,pending=null;onSaved(saved);
  function draw(){
   preview.replaceChildren();if(pending||saved){const image=photo(pending||saved);image.alt=pending?'Prévia da foto de perfil':'Foto de perfil atual';preview.append(image);}else{preview.innerHTML='<svg aria-hidden="true" viewBox="0 0 48 64" fill="none" stroke="currentColor" stroke-width="2"><circle cx="24" cy="22" r="8"/><path d="M7 54c0-19 34-19 34 0"/></svg>';}
   save.hidden=!pending;remove.hidden=!saved;
@@ -31,7 +31,7 @@ export async function mountProfile(host,api,student=false){
  async function persist(value){
   const controls=[...box.querySelectorAll('button')];controls.forEach(b=>b.disabled=true);
   try{const r=await api('teacher-portrait',{photo:value});if(!r.ok)throw Error('Acesso indisponível.');
-   saved=value;pending=null;draw();status.textContent=value?'Foto salva.':'Foto removida.';
+   saved=value;onSaved(saved);pending=null;draw();status.textContent=value?'Foto salva.':'Foto removida.';
   }catch(e){status.textContent=e.message;}finally{controls.forEach(b=>b.disabled=false);}
  }
  const save=button('Salvar foto',()=>persist(pending)),remove=button('Remover foto',()=>persist(null));
