@@ -150,7 +150,7 @@
          const panel=document.createElement('div'),button=document.createElement('button');
          button.type='button';button.className='mc-area-tile';panel.className='mc-agenda-pane';
          const paths=['M4 4h6l2 2 2-2h6v15h-6l-2 2-2-2H4z M12 6v15','M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18','M3 5h18v12H9l-5 4v-4H3z M7 9h10 M7 13h7','M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6','M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4'];
-         button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[({'Atividades por dia':0,'Horário semanal':1,'Calendário escolar':1,'Avisos':2,'Roteiros':3,'Lembretes':4})[label]]+'"/></svg></span><span>'+safe(label)+'</span><small>'+total+'</small>';
+         button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[({'Atividades por dia':0,'Horário semanal':1,'Calendário escolar':1,'Avisos':2,'Roteiros':3,'Lembretes':4})[label]]+'"/></svg></span><span>'+safe(label)+'</span>';
          button.setAttribute('aria-pressed','false');panel.hidden=true;
          button.onclick=()=>{home.hidden=true;settings.hidden=true;openMenu(false);toggle.focus();for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
          if(['Atividades por dia','Horário semanal','Avisos','Roteiros'].includes(label)){
@@ -185,18 +185,20 @@
          }
          ranges.push(period(first,last));return ranges.join(' · ');
         }
-        for(const group of ['Avaliações','Etapas','Feriados e recessos','Eventos e datas comemorativas']){
-         const list=calendar.filter(e=>e.group===group);
+        for(const group of ['Avaliações','Simulados','Etapas','Feriados e recessos','Eventos e datas comemorativas']){
+         const list=calendar.filter(e=>e.group===group||(group==='Avaliações'&&e.group==='Feira cultural'));
          if(!list.length)continue;
          const details=document.createElement('details'),summary=document.createElement('summary');
-         summary.textContent=group;const count=document.createElement('small');count.textContent=String(list.length);summary.append(count);
+         summary.textContent=group==='Avaliações'?'Avaliações por etapa':group;
          details.open=group==='Avaliações';details.append(summary);calendarPanel.append(details);
          const groups=group==='Avaliações'?[1,2,3,4,null]:[null];
          for(const stage of groups){
-          const entries=list.filter(e=>group!=='Avaliações'||(Number(e.stage)||null)===stage);
-          if(!entries.length)continue;
+          const entries=list.filter(e=>group!=='Avaliações'||(e.group==='Feira cultural'?3:Number(e.stage)||null)===stage);
+          if(!entries.length&&!(group==='Avaliações'&&stage))continue;
           const section=document.createElement('section');details.append(section);
           if(group==='Avaliações'){const h=document.createElement('h4');h.textContent=stage?stage+'ª etapa':'Outras avaliações';section.append(h);}
+          if(group==='Avaliações'&&stage===3){const note=document.createElement('p');note.textContent='Nesta etapa, a Feira Cultural substitui a avaliação parcial.';section.append(note);}
+          if(!entries.length){const empty=document.createElement('p');empty.textContent='Datas ainda não publicadas.';section.append(empty);}
           for(const e of entries){
            const row=document.createElement('article'),title=document.createElement('strong'),date=document.createElement('p');
            title.textContent=e.title;date.textContent=eventPeriods(e);row.append(title,date);

@@ -23,3 +23,7 @@ nav.mc-home-shortcuts button{min-width:0;display:grid;justify-items:center;gap:6
 #cpFamilyResults .mc-calendar-reader article p{margin:3px 0 0;color:var(--muted);font-variant-numeric:tabular-nums}
 #cpFamilyResults .mc-calendar-reader summary:focus-visible{outline:3px solid var(--gold);outline-offset:-4px}
 #cpFamilyResults .mc-calendar-reader>small{font-size:.83rem}
+
+#cpFamilyResults .mc-student-agenda>nav[hidden],#cpFamilyResults .mc-student-agenda:has(>nav:not(.mc-home-shortcuts):not([hidden]))>.mc-home-shortcuts{display:none}
+#cpFamilyResults .mc-calendar-reader section+section{border-top:1px solid var(--edge)}
+#cpFamilyResults .mc-calendar-reader section>p{grid-column:1/-1;margin:.25rem 0;color:var(--muted)}
