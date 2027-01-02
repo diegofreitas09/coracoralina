@@ -144,6 +144,7 @@
         const navigation=document.createElement('nav');navigation.setAttribute('aria-label','Agenda de '+student.name);header.after(navigation);navigation.hidden=true;
         function openMenu(open){navigation.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}openMenu(false);toggle.onclick=()=>openMenu(navigation.hidden);
         const homeButton=document.createElement('button');homeButton.type='button';homeButton.className='mc-area-tile';homeButton.textContent='⌂ Início';navigation.append(homeButton);
+        const shortcuts=document.createElement('nav');shortcuts.className='mc-home-shortcuts';shortcuts.setAttribute('aria-label','Acesso rápido');home.before(shortcuts);
         const panels=[];
         function addPanel(label,total){
          const panel=document.createElement('div'),button=document.createElement('button');
@@ -152,6 +153,11 @@
          button.innerHTML='<span class="mc-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[({'Atividades por dia':0,'Horário semanal':1,'Calendário escolar':1,'Avisos':2,'Roteiros':3,'Lembretes':4})[label]]+'"/></svg></span><span>'+safe(label)+'</span><small>'+total+'</small>';
          button.setAttribute('aria-pressed','false');panel.hidden=true;
          button.onclick=()=>{home.hidden=true;settings.hidden=true;openMenu(false);toggle.focus();for(const entry of panels){entry.panel.hidden=entry.panel!==panel;entry.button.setAttribute('aria-pressed',String(entry.panel===panel));}};
+         if(['Atividades por dia','Horário semanal','Avisos','Roteiros'].includes(label)){
+          const shortcut=document.createElement('button');shortcut.type='button';
+          shortcut.append(button.firstElementChild.cloneNode(true),document.createTextNode(({'Atividades por dia':'Atividades','Horário semanal':'Horários'})[label]||label));
+          shortcut.onclick=()=>button.click();shortcuts.append(shortcut);
+         }
          navigation.append(button);section.append(panel);panels.push({button,panel});return panel;
         }
         const activityPanel=addPanel('Atividades por dia',days.length);
@@ -515,8 +521,8 @@
   root.innerHTML=`<header class="cp-manager-bar" aria-label="Central administrativa">
     <div class="cp-manager-headline">
       <div class="cp-manager-identity">
-        <span class="cp-manager-emblem">${adminIcon('cog')}</span>
-        <span class="cp-manager-identity-text"><small>COLÉGIO CORA CORALINA · ADMINISTRAÇÃO</small><strong>Central de Gestão</strong></span>
+        <span class="cp-manager-emblem"><img src="simbolo-192.png" alt="" width="42" height="42"></span>
+        <span class="cp-manager-identity-text"><small>COLÉGIO CORA CORALINA · ADMINISTRAÇÃO</small><strong>Olá, Gestão!</strong></span>
       </div>
       <button id="cpLogout" class="cp-btn soft cp-manager-logout" title="Sair da Gestão" type="button">${adminIcon('log')}<span>Sair</span></button>
     </div>
@@ -528,10 +534,10 @@
     <section id="mcFamilyArea" aria-label="Gestão da Família">
       <label class="mc-family-year">Ano letivo <select id="mcFamilyYear"></select></label>
       <div class="mc-family-actions">
-       <button id="cpAgendaManager" type="button">Revisar atividades</button>
-       <button id="mcFamilyNotices" type="button">Comunicados, roteiros e lembretes</button>
-       <button id="cpFamilyManagement" type="button">Alunos e cartões de acesso</button>
-       <button id="cpOpenAccessDashboard" type="button">Acessos dos alunos</button>
+       <button id="cpAgendaManager" type="button">${adminIcon('log')}<span>Revisar atividades</span></button>
+       <button id="mcFamilyNotices" type="button">${adminIcon('bell')}<span>Comunicados, roteiros e lembretes</span></button>
+       <button id="cpFamilyManagement" type="button">${adminIcon('users')}<span>Alunos e cartões de acesso</span></button>
+       <button id="cpOpenAccessDashboard" type="button">${adminIcon('users')}<span>Acessos dos alunos</span></button>
       </div>
     </section>
     <nav id="mcTeamArea" class="cp-manager-actions" aria-label="Gestão da Equipe">
@@ -1114,6 +1120,7 @@
   if(dialog&&typeof dialog.showModal==='function'&&!dialog.open){dialog.showModal();return}
   toast('No iPhone, abra o calendário no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início.');
  }
+ let welcomePhoto=null;
  function renderTeamWelcome(){
   const area=$('#cpWelcome');if(!area||role!=='equipe')return;
   const fullName=teacherProfile?.name||'';
@@ -1135,10 +1142,11 @@
   area.innerHTML='<div class="cp-welcome-person"><span class="cp-welcome-avatar" aria-hidden="true">'+
    safe((fullName.trim()[0]||'P').toLocaleUpperCase('pt-BR'))+
    '</span><div><small>ACESSO À EQUIPE PEDAGÓGICA</small><h2>'+safe(greeting)+'</h2></div></div>'+info;
+  if(welcomePhoto){const img=new Image();img.alt='';img.src=welcomePhoto;area.querySelector('.cp-welcome-avatar').replaceChildren(img);}
   $('#cpWelcomeEnablePush')?.addEventListener('click',enableLocalNotifications);
   $('#cpWelcomeInstallIOS')?.addEventListener('click',showAppInstallGuide);
  }
- async function team(){teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><div id="cpTeacherPortrait"></div><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;void import('./teacher-portraits.mjs?v=photo2').then(m=>m.mountProfile($('#cpTeacherPortrait'),api)).catch(()=>{});void api('teacher-tomorrow').then(({notice})=>{const host=$('#cpTeacherPortrait');if(notice&&host){const line=document.createElement('p');line.style.whiteSpace='pre-line';line.textContent=notice.body;host.prepend(line);}}).catch(()=>{});$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
+ async function team(){welcomePhoto=null;teamStats=null;teamStatsAt=0;teamStatsLoading=false;teamStatsError='';teacherProfile=null;pushChecked=false;pushConfirmed=false;const deep=new URLSearchParams(location.search);year=Number(deep.get('ano'))||2026;if(deep.get('avisos')==='1')showBell=true;document.body.classList.add('portal-locked');document.body.classList.remove('portal-loading');root.innerHTML=`<div class="cp-team">${teamNav()}<div class="cp-team-main"><section id="cpWelcome" class="cp-welcome" aria-label="Boas-vindas e notificações"></section><div id="cpTeacherPortrait"></div><div id="cpView"><p class="cp-muted">Carregando publicações da Gestão...</p></div></div></div>`;void import('./teacher-portraits.mjs?v=photo2').then(m=>m.mountProfile($('#cpTeacherPortrait'),api,false,src=>{welcomePhoto=src;renderTeamWelcome();})).catch(()=>{});void api('teacher-tomorrow').then(({notice})=>{const host=$('#cpTeacherPortrait');if(notice&&host){const line=document.createElement('p');line.style.whiteSpace='pre-line';line.textContent=notice.body;host.prepend(line);}}).catch(()=>{});$('#cpTeamLogo').src=logo();$('#cpTeamAgenda').onclick=openSchoolAgenda;$('#cpTeamLogout').onclick=logout;$('#cpRefresh').onclick=refresh;$('#cpEnableAlerts').onclick=enableLocalNotifications;$('#cpInstallApp').onclick=showAppInstallGuide;$('#cpBell').onclick=()=>{showBell=!showBell;drawTeam()};$('#cpTeamYear').onchange=e=>{year=Number(e.target.value)||2026;month=0;showBell=false;tab='resumo';refresh()};window.CoraHelpdesk?.mount('equipe',root);await refresh();try{const onboarding=await api('roteiros',undefined,'year='+year+'&mode=catalog');if(!onboarding.selfConfirmed&&!showBell){tab='roteiros';drawTeam()}}catch{}void confirmDevicePush();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},30000);}
  async function refresh(){try{const [result,identity]=await Promise.all([api('state',undefined,'year='+year),api('delivery-profile',undefined,'year='+year).catch(()=>({identified:false,statuses:{}}))]);teacherProfile=identity.identified?identity:null;availableYears=Array.isArray(result.availableYears)?result.availableYears:[2026];data=result.publication;
     const newNoticeIds=new Set(activeNotices().map(n=>String(n.id)));
     const knownIds=seenPublicationIds.get(year);

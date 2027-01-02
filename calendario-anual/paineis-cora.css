@@ -1,0 +1,11 @@
+/* Identidade compartilhada dos painéis autenticados */
+.mc-home-head,.cp-team .cp-welcome-person,.cp-manager-bar .cp-manager-headline{background:linear-gradient(115deg,#102e4b,#175374);color:white;border-radius:18px;padding:clamp(16px,3vw,26px);box-sizing:border-box}
+.cp-team .cp-welcome-person h2,.mc-home-head h2,.cp-manager-bar .cp-manager-identity-text strong{color:white;font:700 clamp(1.35rem,4vw,2rem)/1.14 system-ui,sans-serif;letter-spacing:-.035em;margin:.2em 0}
+.cp-team .cp-welcome-person small,.cp-manager-bar .cp-manager-identity-text small{color:#f7d783}
+.cp-team .cp-welcome-avatar{overflow:hidden;border-radius:50%;flex-shrink:0}.cp-team .cp-welcome-avatar img{width:100%;height:100%;object-fit:cover}
+nav.mc-home-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:14px 8px;margin:0}
+.mc-home-shortcuts:has(~.mc-month[hidden]){display:none}
+nav.mc-home-shortcuts button{min-width:0;display:grid;justify-items:center;gap:6px;align-content:start;background:transparent;color:inherit;border:0;box-shadow:none;padding:4px 0;font:600 .78rem/1.2 system-ui,sans-serif}
+.mc-home-shortcuts .mc-tile-icon{display:grid;place-items:center;background:#dfedf5;color:#184363;border-radius:14px;width:48px;height:44px}.mc-home-shortcuts button:first-child .mc-tile-icon{background:#ffedbd;color:#6b4a00}.mc-home-shortcuts svg{width:22px;height:22px}
+.mc-family-actions button{display:flex;align-items:center;gap:10px;text-align:start}.mc-family-actions svg{flex:none}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.mc-home-shortcuts button:hover .mc-tile-icon{transform:translateY(-2px)}}
