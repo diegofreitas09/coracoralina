@@ -94,7 +94,23 @@
 #coraPortal .cp-brand-credit {padding: 0 24px 16px; text-align:center; font: 500 .75rem/1.5 system-ui,sans-serif; color:inherit;}
 </style>
   <link rel="stylesheet" href="lesson-editor.css?v=1">
-<style>#coraPortal .cp-login-head:has(#cpGatewayLogo){grid-template-columns:minmax(0,1fr);gap:12px}#coraPortal #cpGatewayLogo{width:min(260px,100%);height:auto;aspect-ratio:1536/942}#coraPortal .cp-login-head:has(#cpGatewayLogo) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head>
+<style>
+#coraPortal .cp-login-head:has(#cpGatewayLogo) {
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:16px; align-items:center;
+  padding:18px 70px 18px 22px; background:linear-gradient(115deg,#102b43,#194461); color:white;
+  border-bottom:1px solid #ffffff26;
+}
+#coraPortal .cp-login-head:has(#cpGatewayLogo)::after {display:none}
+#coraPortal #cpGatewayLogo {width:clamp(80px,17vw,128px);height:auto;aspect-ratio:24/11;object-fit:contain}
+#coraPortal .cp-login-head:has(#cpGatewayLogo) h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#coraPortal .cp-login-head:has(#cpGatewayLogo) small {color:#c1d3df;padding:0;font-size:.64rem;letter-spacing:.075em}
+#coraPortal #cpAreaPrompt {margin:4px 0 0;color:#fff;font:600 .95rem/1.3 system-ui,sans-serif}
+#coraPortal .cp-login-head:has(#cpGatewayLogo) button {position:absolute;right:12px;top:50%;transform:translateY(-50%);margin:0}
+#coraPortal #cpAreaChoices .cp-role {border-radius:14px;min-height:88px;padding:18px 40px 18px 20px;text-align:left}
+#coraPortal #cpOpenFamily {background:#fff7dd;color:#263445;border-inline-start:4px solid #e4af38}
+#coraPortal #cpOpenSchool {background:#eaf2f7;color:#163951;border-inline-start:4px solid #6992ac}
+@media(max-width:420px){#coraPortal .cp-login-head:has(#cpGatewayLogo){padding:15px 54px 15px 14px;gap:10px}#coraPortal #cpAreaChoices{padding:16px}}
+</style></head>
 <body class="portal-locked portal-loading">
 <div id="app" class="layout">
   <aside class="sidebar">
@@ -299,6 +315,6 @@
 <link rel="stylesheet" href="horarios-2027.css?v=20261215-1" />
 <script src="horarios-2027.js?v=retratos1" defer></script>
 <link rel="stylesheet" href="family-agenda.css?v=home5">
-<script src="portal.js?v=marca1" defer></script>
+<script src="portal.js?v=marca2" defer></script>
 </body>
 </html>
