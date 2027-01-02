@@ -7,9 +7,9 @@
   <script>try{const t=localStorage.getItem("cora_ui_theme_v1");document.documentElement.dataset.coraTheme=t==="light"||t==="dark"?t:(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.coraTheme="light"}</script>
   <meta name="description" content="Calendário Anual do Colégio Cora Coralina: planejamento, eventos e arquivos por mês." />
   <title>Meu Cora · Colégio Cora Coralina</title>
-  <link rel="manifest" href="manifest.webmanifest?v=icones4" />
-  <link rel="icon" href="cora-192.png" type="image/png" />
-  <link rel="apple-touch-icon" sizes="192x192" href="cora-192.png" />
+  <link rel="manifest" href="manifest.webmanifest?v=simbolo5" />
+  <link rel="icon" href="simbolo-192.png" type="image/png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="simbolo-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Meu Cora" />
   <link rel="stylesheet" href="styles.css?v=confirmacao13" />
@@ -110,6 +110,10 @@
 #coraPortal #cpOpenFamily {background:#fff7dd;color:#263445;border-inline-start:4px solid #e4af38}
 #coraPortal #cpOpenSchool {background:#eaf2f7;color:#163951;border-inline-start:4px solid #6992ac}
 @media(max-width:420px){#coraPortal .cp-login-head:has(#cpGatewayLogo){padding:15px 54px 15px 14px;gap:10px}#coraPortal #cpAreaChoices{padding:16px}}
+</style><style>
+#calendarInstallDialog {max-height:calc(100dvh - 2rem);overflow-y:auto;box-sizing:border-box}
+#calendarInstallDialog[open] {align-content:start;justify-content:flex-start}
+#calendarInstallDialog .calendar-install-heading img {width:64px;height:64px;object-fit:contain;flex-shrink:0}
 </style></head>
 <body class="portal-locked portal-loading">
 <div id="app" class="layout">
@@ -253,8 +257,8 @@
 </dialog>
 <dialog id="calendarInstallDialog" class="calendar-install-dialog" aria-labelledby="calendarInstallTitle">
   <div class="calendar-install-heading">
-    <img src="cora-192.png" width="80" height="80" alt="Novo ícone 3D do Calendário Cora Coralina" />
-    <div><span class="calendar-install-eyebrow">COLÉGIO CORA CORALINA</span><h2 id="calendarInstallTitle">Instalar aplicativo</h2><p>Calendário Anual • Ícone 3D azul e dourado</p></div>
+    <img src="simbolo-192.png" width="80" height="80" alt="Símbolo do Meu Cora" />
+    <div><span class="calendar-install-eyebrow">COLÉGIO CORA CORALINA</span><h2 id="calendarInstallTitle">Instalar aplicativo</h2><p>Meu Cora</p></div>
     <button type="button" id="calendarInstallClose" class="calendar-install-close" aria-label="Fechar">×</button>
   </div>
   <p id="calendarInstallStatus" class="calendar-install-status" role="status">Preparando as opções para seu dispositivo...</p>

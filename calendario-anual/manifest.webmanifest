@@ -9,19 +9,19 @@
   "theme_color": "#102a4c",
   "icons": [
     {
-      "src": "cora-192.png",
+      "src": "simbolo-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "cora-512.png",
+      "src": "simbolo-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "cora-mask.png",
+      "src": "simbolo-mask.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
