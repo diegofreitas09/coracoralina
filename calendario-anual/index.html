@@ -7,9 +7,9 @@
   <script>try{const t=localStorage.getItem("cora_ui_theme_v1");document.documentElement.dataset.coraTheme=t==="light"||t==="dark"?t:(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.coraTheme="light"}</script>
   <meta name="description" content="Calendário Anual do Colégio Cora Coralina: planejamento, eventos e arquivos por mês." />
   <title>Meu Cora · Colégio Cora Coralina</title>
-  <link rel="manifest" href="manifest.webmanifest?v=meucora1" />
-  <link rel="icon" href="app-icon-192.png?v=20261101-3" type="image/png" />
-  <link rel="apple-touch-icon" sizes="192x192" href="app-icon-192.png?v=20261101-3" />
+  <link rel="manifest" href="manifest.webmanifest?v=marca1" />
+  <link rel="icon" href="meucora-icon192.png" type="image/png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="meucora-icon192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Meu Cora" />
   <link rel="stylesheet" href="styles.css?v=confirmacao13" />
@@ -94,7 +94,7 @@
 #coraPortal .cp-brand-credit {padding: 0 24px 16px; text-align:center; font: 500 .75rem/1.5 system-ui,sans-serif; color:inherit;}
 </style>
   <link rel="stylesheet" href="lesson-editor.css?v=1">
-</head>
+<style>#coraPortal .cp-login-head:has(#cpGatewayLogo){grid-template-columns:minmax(0,1fr);gap:12px}#coraPortal #cpGatewayLogo{width:min(260px,100%);height:auto;aspect-ratio:1536/942}#coraPortal .cp-login-head:has(#cpGatewayLogo) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head>
 <body class="portal-locked portal-loading">
 <div id="app" class="layout">
   <aside class="sidebar">
@@ -237,7 +237,7 @@
 </dialog>
 <dialog id="calendarInstallDialog" class="calendar-install-dialog" aria-labelledby="calendarInstallTitle">
   <div class="calendar-install-heading">
-    <img src="app-icon-192.png?v=20261101-3" width="80" height="80" alt="Novo ícone 3D do Calendário Cora Coralina" />
+    <img src="meucora-icon192.png" width="80" height="80" alt="Novo ícone 3D do Calendário Cora Coralina" />
     <div><span class="calendar-install-eyebrow">COLÉGIO CORA CORALINA</span><h2 id="calendarInstallTitle">Instalar aplicativo</h2><p>Calendário Anual • Ícone 3D azul e dourado</p></div>
     <button type="button" id="calendarInstallClose" class="calendar-install-close" aria-label="Fechar">×</button>
   </div>
@@ -299,6 +299,6 @@
 <link rel="stylesheet" href="horarios-2027.css?v=20261215-1" />
 <script src="horarios-2027.js?v=retratos1" defer></script>
 <link rel="stylesheet" href="family-agenda.css?v=home5">
-<script src="portal.js?v=home5" defer></script>
+<script src="portal.js?v=marca1" defer></script>
 </body>
 </html>
