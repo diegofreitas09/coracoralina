@@ -168,18 +168,44 @@
         homeButton.onclick=()=>{resetView();settings.hidden=true;home.hidden=false;toggle.focus();};
         const prefs=document.createElement('button');prefs.type='button';prefs.className='mc-area-tile';prefs.textContent='⚙ Configurações';navigation.append(prefs,...services.cloneNode(true).children);
         prefs.onclick=()=>{resetView();home.hidden=true;settings.hidden=false;settings.setAttribute('tabindex','-1');settings.focus();};
-        const dateLabel=d=>d.split('-').reverse().join('/');
-        for(const group of ['Avaliações','Feriados e recessos','Eventos e datas comemorativas']){
-         const list=calendar.filter(e=>e.group===group),details=document.createElement('details'),summary=document.createElement('summary');
-         summary.textContent=group+' ('+list.length+')';details.append(summary);calendarPanel.append(details);
+        calendarPanel.classList.add('mc-calendar-reader');
+        const heading=document.createElement('h3');heading.textContent='Calendário escolar';calendarPanel.append(heading);
+        const formatDate=new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+        function period(start,end=start){
+         const first=new Date(start+'T12:00:00Z'),last=new Date(end+'T12:00:00Z');
+         return start===end?formatDate.format(first):formatDate.formatRange(first,last);
+        }
+        function eventPeriods(event){
+         const dates=[...new Set(event.dates||[])].sort();
+         if(!dates.length)return period(event.start,event.end||event.start);
+         const ranges=[];let first=dates[0],last=first;
+         for(const day of dates.slice(1)){
+          if(Date.parse(day)-Date.parse(last)!==86400000){ranges.push(period(first,last));first=day;}
+          last=day;
+         }
+         ranges.push(period(first,last));return ranges.join(' · ');
+        }
+        for(const group of ['Avaliações','Etapas','Feriados e recessos','Eventos e datas comemorativas']){
+         const list=calendar.filter(e=>e.group===group);
+         if(!list.length)continue;
+         const details=document.createElement('details'),summary=document.createElement('summary');
+         summary.textContent=group;const count=document.createElement('small');count.textContent=String(list.length);summary.append(count);
+         details.open=group==='Avaliações';details.append(summary);calendarPanel.append(details);
          const groups=group==='Avaliações'?[1,2,3,4,null]:[null];
          for(const stage of groups){
-          const entries=list.filter(e=>group!=='Avaliações'||(e.stage||null)===stage);
-          if(group==='Avaliações'&&(stage||entries.length)){const h=document.createElement('h4');h.textContent=stage?stage+'ª etapa':'Outras avaliações';details.append(h);}
-          if(!entries.length){if(stage||group!=='Avaliações'){const empty=document.createElement('p');empty.textContent='Nenhuma data publicada.';details.append(empty);}continue;}
-          for(const e of entries){const row=document.createElement('p');row.className='mc-event-line';const title=document.createElement('strong');title.textContent=e.title;row.append(title);const dates=e.dates.length?e.dates.map(dateLabel):[dateLabel(e.start)+(e.end!==e.start?' a '+dateLabel(e.end):'')];for(const value of dates){const chip=document.createElement('span');chip.textContent=value;row.append(chip);}if(e.operation){const note=document.createElement('small');note.textContent=e.operation;row.append(note);}details.append(row);}
+          const entries=list.filter(e=>group!=='Avaliações'||(Number(e.stage)||null)===stage);
+          if(!entries.length)continue;
+          const section=document.createElement('section');details.append(section);
+          if(group==='Avaliações'){const h=document.createElement('h4');h.textContent=stage?stage+'ª etapa':'Outras avaliações';section.append(h);}
+          for(const e of entries){
+           const row=document.createElement('article'),title=document.createElement('strong'),date=document.createElement('p');
+           title.textContent=e.title;date.textContent=eventPeriods(e);row.append(title,date);
+           if(e.operation){const note=document.createElement('small');note.textContent=e.operation;row.append(note);}
+           section.append(row);
+          }
          }
         }
+        if(!calendar.length){const empty=document.createElement('p');empty.textContent='Ainda não há datas publicadas para sua turma.';calendarPanel.append(empty);}
         const footnote=document.createElement('small');footnote.textContent='* As datas podem sofrer alterações durante o ano letivo.';calendarPanel.append(footnote);
         for(const [kind,label] of [['aviso','Avisos'],['roteiro','Roteiros'],['lembrete','Lembretes']]){
          const items=student.posts.filter(p=>p.kind===kind);

@@ -9,3 +9,17 @@ nav.mc-home-shortcuts button{min-width:0;display:grid;justify-items:center;gap:6
 .mc-home-shortcuts .mc-tile-icon{display:grid;place-items:center;background:#dfedf5;color:#184363;border-radius:14px;width:48px;height:44px}.mc-home-shortcuts button:first-child .mc-tile-icon{background:#ffedbd;color:#6b4a00}.mc-home-shortcuts svg{width:22px;height:22px}
 .mc-family-actions button{display:flex;align-items:center;gap:10px;text-align:start}.mc-family-actions svg{flex:none}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.mc-home-shortcuts button:hover .mc-tile-icon{transform:translateY(-2px)}}
+
+/* Calendário de leitura da família */
+#coraPortal .cp-login-shell:has(.mc-student-agenda){width:min(100%,68rem);max-width:68rem}
+#cpFamilyResults .mc-calendar-reader{padding:clamp(16px,3vw,36px);font:400 1rem/1.55 system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+#cpFamilyResults .mc-calendar-reader h3{font:600 clamp(1.55rem,4vw,2.1rem)/1.2 Georgia,serif;margin:0 0 1rem;color:inherit}
+#cpFamilyResults .mc-calendar-reader details{border:1px solid var(--edge);background:var(--paper);border-radius:16px;padding:0;margin:0 0 .8rem;overflow:hidden}
+#cpFamilyResults .mc-calendar-reader summary{padding:14px 18px;min-height:44px;box-sizing:border-box;background:var(--tone);color:var(--ink);cursor:pointer}
+#cpFamilyResults .mc-calendar-reader summary small{float:right;font:600 .81rem/1.6 system-ui;color:var(--muted)}
+#cpFamilyResults .mc-calendar-reader section{padding:12px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px 24px}
+#cpFamilyResults .mc-calendar-reader h4{grid-column:1/-1;font:650 .85rem/1.4 system-ui;color:var(--muted);margin:0}
+#cpFamilyResults .mc-calendar-reader article{border-inline-start:3px solid var(--gold);padding:4px 12px}
+#cpFamilyResults .mc-calendar-reader article p{margin:3px 0 0;color:var(--muted);font-variant-numeric:tabular-nums}
+#cpFamilyResults .mc-calendar-reader summary:focus-visible{outline:3px solid var(--gold);outline-offset:-4px}
+#cpFamilyResults .mc-calendar-reader>small{font-size:.83rem}
