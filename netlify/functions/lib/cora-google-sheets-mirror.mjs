@@ -176,3 +176,28 @@ export async function issueStudentPassword(student,index,firstOnly=false) {
  if(!student[6])await updateEnrollment(index,{G:uid,H:'Ativo'});
  return password;
 }
+
+// Fila durável de versões: uma falha no Sheets não apaga o envio do professor.
+const archiveTab='Histórico de roteiros';
+const archiveQueue=()=>getStore({name:'cora-roteiros-planilha-v1',consistency:'strong'});
+export async function queueGuideValidation(id,fields){
+ const key=createHash('sha256').update(id).digest('hex');
+ await archiveQueue().setJSON(key,{key,fields});
+}
+export async function flushGuideValidations(){
+ const queue=archiveQueue(),{blobs}=await queue.list({paginate:false});
+ if(!blobs.length)return;
+ const token=await oauthToken(),url=base(process.env.CORA_GOOGLE_SHEET_ID?.trim()||TARGET_SHEET);
+ const meta=await sheetsCall(token,url+'?fields=sheets(properties(title))');
+ if(!meta.sheets.some(s=>s.properties.title===archiveTab)){
+  await sheetsCall(token,url+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{addSheet:{properties:{title:archiveTab}}}]})});
+ }
+ const range=r=>url+'/values/'+encodeURIComponent("'"+archiveTab+"'!"+r);
+ await sheetsCall(token,range('A1:J1')+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({values:[['Registro','Data','Ano','Turma','Etapa','Avaliação','Disciplina','Responsável','Validação','Conteúdo']]})});
+ const ids=new Set(((await sheetsCall(token,range('A2:A'))).values||[]).flat());
+ for(const {key} of blobs.slice(0,20)){
+  const entry=await queue.get(key,{type:'json'});if(!entry)continue;
+  if(!ids.has(key))await sheetsCall(token,range('A:J')+':append?valueInputOption=RAW',{method:'POST',body:JSON.stringify({values:[[key,...entry.fields]]})});
+  await queue.delete(key);
+ }
+}

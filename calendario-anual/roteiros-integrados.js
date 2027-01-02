@@ -304,7 +304,7 @@ function annualView(s){
  p.rows.map(r=>'<details><summary>'+esc(r.person.name)+' · '+r.items.length+' vínculo(s) · '+r.pending.length+' pendência(s)</summary>'+
  (r.items.length?r.items.map(a=>'<p><strong>'+esc(a.grade)+' · '+esc(a.subject)+'</strong></p>'+[1,2,3,4].map(stage=>'<p>'+stage+'ª etapa · '+['AP2','AD'].map(assessment=>esc(assessment)+' '+statusBadge(r.docs.find(d=>idFor(d)===idFor({...a,stage,assessment}))?.status)).join(' · ')+'</p>').join('')).join(''):'<p>Professor ainda não confirmou turmas e disciplinas neste ano.</p>')+'</details>').join('')+'</section>';
 }
-function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+progressView(s)+reviewManager(s)+'<div class="cr-grid">'+documentList(s)+composeView(s)+'</div>'}
+function managerForm(s){return documentList(s)+reviewManager(s)+planBuilder(s)+previewPanel(s)+progressView(s)+annualView(s)+'<div class="cr-grid">'+composeView(s)+'</div>'}
  function render(s){
   const previousDays=[...s.host.querySelectorAll('[data-day-panel]')];if(previousDays.length)s.openDays=previousDays.filter(el=>el.open).map(el=>Number(el.dataset.dayPanel));
   s.host.innerHTML=header(s)+alert(s)+(s.role==='gestao'?managerForm(s):reviewTeacher(s)+selfAssignmentForm(s)+teacherForm(s))+
@@ -380,8 +380,9 @@ function managerForm(s){return annualView(s)+planBuilder(s)+previewPanel(s)+prog
      confirmed:status==='enviado'&&confirmed,status};
     const old=s.documents.find(x=>idFor(x)===idFor(input));input.revision=old?.revision||0;
     if(old?.status==='aprovado'){if(!confirm('A alteração substituirá a versão aprovada e exigirá nova conferência da Coordenação. Continuar?'))return;input.reopenApproved=true;}
-    try{await send(s,'save',{document:input});s.message=status==='enviado'?(old?'Roteiro atualizado e reenviado à Coordenação.':'Roteiro encaminhado à Coordenação, identificado com seu nome.'):'Rascunho salvo na sua conta.';
-     await fetchData(s);s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s);}
+    try{const receipt=await send(s,'save',{document:input});s.message=status==='enviado'?(old?'Roteiro atualizado e reenviado à Coordenação.':'Roteiro encaminhado à Coordenação, identificado com seu nome.'):'Rascunho salvo na sua conta.';
+     if(status==='enviado')s.message+=' Ano '+s.year+' · '+input.grade+' · '+input.subject+' · revisão '+receipt.document.revision+'.';
+     try{await fetchData(s)}catch{s.message+=' Atualização do painel pendente.';}s.editorParts=null;s.editorInstructions=null;s.editorSourceText=null;render(s);}
     catch(e){s.message=e.message;render(s)}
    });
    $('#crLoadLegacy')?.addEventListener('click',async()=>{

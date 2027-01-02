@@ -355,7 +355,7 @@
     const data=await call();state.textContent=selectedYear+' · Horário de Fortaleza';area.replaceChildren();
     if(!data.students.length){area.textContent='Nenhum aluno cadastrado na aba Alunos para este ano. Os registros em conferência ficam na importação.';return;}
     const classNames=[...new Set(data.students.map(s=>s.className))].sort();
-    area.innerHTML='<details><summary>Publicar para a família</summary><form class="cp-auth"><label>Tipo<select name="kind"><option value="aviso">Aviso</option><option value="roteiro">Roteiro em texto</option><option value="lembrete">Lembrete</option></select></label><label>Turma<select name="className">'+classNames.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Título<input name="title" required maxlength="150"></label><label>Conteúdo<textarea name="text" required maxlength="8000"></textarea></label><button class="cp-btn">Publicar para a turma</button></form></details><label>Turma <select data-class></select></label> <label>Aluno <select data-student></select></label><section data-report></section>';
+    area.innerHTML='<details><summary>Publicar para a família</summary><form class="cp-auth"><label>Tipo<select name="kind"><option value="aviso">Aviso</option><option value="lembrete">Lembrete</option></select></label><label>Turma<select name="className">'+classNames.map(c=>'<option>'+safe(c)+'</option>').join('')+'</select></label><label>Título<input name="title" required maxlength="150"></label><label>Conteúdo<textarea name="text" required maxlength="8000"></textarea></label><button class="cp-btn">Publicar para a turma</button></form></details><label>Turma <select data-class></select></label> <label>Aluno <select data-student></select></label><section data-report></section>';
     const form=area.querySelector('form');form.onsubmit=async e=>{e.preventDefault();form.querySelector('button').disabled=true;try{await call(Object.fromEntries(new FormData(form)));await load();state.textContent='Publicado para a turma.';}catch(err){state.textContent=err.message;form.querySelector('button').disabled=false;}};
     const composer=form.closest('details');
     if(mode==='notices'){area.replaceChildren(composer);composer.open=true;return;}
@@ -563,7 +563,7 @@
       <label class="mc-family-year">Ano letivo <select id="mcFamilyYear"></select></label>
       <div class="mc-family-actions">
        <button id="cpAgendaManager" type="button">${adminIcon('log')}<span>Revisar atividades</span></button>
-       <button id="mcFamilyNotices" type="button">${adminIcon('bell')}<span>Comunicados, roteiros e lembretes</span></button>
+       <button id="mcFamilyNotices" type="button">${adminIcon('bell')}<span>Comunicados e lembretes</span></button>
        <button id="cpFamilyManagement" type="button">${adminIcon('users')}<span>Alunos e cartões de acesso</span></button>
        <button id="cpOpenAccessDashboard" type="button">${adminIcon('users')}<span>Acessos dos alunos</span></button>
       </div>

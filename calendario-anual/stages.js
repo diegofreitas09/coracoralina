@@ -21,9 +21,9 @@
  function valid(y,list){
   let previous='';
   for(const item of list){
-   if(Boolean(item.start)!==Boolean(item.end))return 'Informe início e fim da '+names[item.number-1]+'.';
+   if(!item.start||!item.end)continue;
    if(item.start&&(!item.start.startsWith(y+'-')||!item.end.startsWith(y+'-')||item.start>item.end))return 'Confira as datas da '+names[item.number-1]+'.';
-   if(item.start&&previous&&item.start<=previous)return 'As etapas devem seguir ordem cronológica, sem sobreposição.';
+   
    previous=item.end||previous;
   }
   return '';
@@ -56,7 +56,9 @@
    const n=Number($('stageSelector').value);
    const newList=get(y);
    newList[n-1]={number:n,start:$('stageStart').value,end:$('stageEnd').value,needsReview:false,originYear:null};
-   const result=save(y,newList);$('stageMessage').textContent=result.ok?'✓ Período salvo. Publique na Gestão para a equipe visualizar.':result.message;
+   if(!newList[n-1].start||!newList[n-1].end){$('stageMessage').textContent='Informe o início e o fim da etapa selecionada.';return;}
+   const overlap=newList.some(x=>x.number!==n&&x.start&&x.end&&x.start<=newList[n-1].end&&x.end>=newList[n-1].start);
+   const result=save(y,newList);$('stageMessage').textContent=result.ok?(overlap?'Etapa validada com ressalva: as datas coincidem com outro período. Confira a distribuição de horas.':'Etapa validada. Confira a carga horária conforme a escala da escola.'):result.message;
   });
  }
  document.addEventListener('DOMContentLoaded',()=>{

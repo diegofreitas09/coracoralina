@@ -299,15 +299,16 @@
    const initial=saveSelected();if(!initial.ok){status(initial.error);return}
    const data=get(y),row=data.items[selectedStage-1];
    if(!row.due||!row.deliveryTypes||!row.items.length){status('Preencha a entrega, os tipos de prova e pelo menos um período de avaliação.');return}
-   if(y>2026){const st=window.CoraStages?.get?.(y)?.find(x=>Number(x.number)===selectedStage);if(!st?.start||!st?.end||st.needsReview){status('Confira e valide primeiro o início e o fim da '+selectedStage+'ª etapa letiva.');return}}
+   const warnings=issues(data,selectedStage);
+   if(y>2026){const st=window.CoraStages?.get?.(y)?.find(x=>Number(x.number)===selectedStage);if(!st?.start||!st?.end||st.needsReview){warnings.push('O período letivo desta etapa ainda aguarda conferência.')}}
    if(y===2027){
     const ref=window.CoraSinepe2027?.STAGES?.find(x=>Number(x.number)===selectedStage);
     const selected=window.CoraStages?.get?.(y)?.find(x=>Number(x.number)===selectedStage);
     if(!ref||!selected||selected.start!==ref.start||selected.end!==ref.end){
-     status('As avaliações de 2027 precisam de etapas alinhadas ao SINEPE. Confira os limites antes de validar.');return;
+     warnings.push('As datas da escola diferem da referência SINEPE.');
     }
     const blocked=row.items.filter(a=>{
-     if(a.start<ref.start||a.end>ref.end)return true;
+     if(ref&&(a.start<ref.start||a.end>ref.end))return true;
      if(a.start<='2027-07-25'&&a.end>='2027-06-24')return true;
      const start=new Date(a.start+'T12:00:00Z'),end=new Date(a.end+'T12:00:00Z');
      for(let time=start.getTime(),k=0;Number.isFinite(time)&&time<=end.getTime()&&k<55;time+=86400000,k++){
@@ -317,10 +318,9 @@
      }
      return false;
     });
-    if(blocked.length){status('Corrija '+blocked.length+' janela(s) com datas fora da etapa, feriados, fim de semana, Copa ou Feira Cultural. Validação bloqueada.');return;}
+    if(blocked.length)warnings.push(blocked.length+' período(s) coincidem com datas da conferência institucional.');
    }
-   const warnings=issues(data,selectedStage);
-   const question=warnings.length?'Esta etapa possui '+warnings.length+' conferência(s):\n\n'+warnings.slice(0,5).join('\n')+'\n\nVocê conferiu e aprova as datas desta etapa?':
+   const question=warnings.length?'Esta etapa possui '+warnings.length+' conferência(s):\n\n'+warnings.slice(0,5).join('\n')+'\n\nValidar esta etapa mesmo com as divergências?':
      'Confirma que o prazo de entrega e as avaliações da '+selectedStage+'ª etapa de '+y+' estão corretos?';
    if(!confirm(question)){status('Etapa salva como rascunho, sem nova validação.');return}
    const approvals=approvedSet(data);approvals.add(selectedStage);

@@ -1,3 +1,5 @@
+import {releasedGuides,studyDay} from './lib/cora-roteiros.mjs';
+import {flushGuideValidations} from './lib/cora-google-sheets-mirror.mjs';
 import {nextTeachingDate,eveningLists} from './lib/cora-evening-schedule.mjs';
 import {sendStudentReminders} from './lib/cora-student-push.mjs';
 import {readFamilyAgendaRows,publishFamilyItem} from './lib/cora-google-sheets-mirror.mjs';
@@ -118,6 +120,21 @@ export default async function handler(request,context){
  if(context?.deploy?.context==='production'){try{await initialize2027(store)}catch(e){console.error('CORA_PLANEJAMENTO_2027_MIGRACAO_FALHA',e.message)}}
  if(context?.deploy?.context==='production'){try{await publishHorariosNotice(store,day)}catch(e){console.error('CORA_HORARIOS_AVISO_FALHA',e.message)}}
  if(context?.deploy?.context==='production'){try{await publishManualNotice(store)}catch(e){console.error('CORA_MANUAL_AVISO_FALHA',e.message)}}
+ if(context?.deploy?.context==='production'){
+  try{await flushGuideValidations();}catch(e){console.error('Espelho de roteiros pendente',e.message);}
+  if(hour===Number(process.env.CORA_EVENING_HOUR||19)){
+   const year=Number(day.slice(0,4));
+   const [students]=await readFamilyAgendaRows();
+   const eligible=students.filter(s=>s[4]===String(year)&&s[6]&&['ativo','confirmado'].includes(String(s[7]).toLowerCase()));
+   const guides=await releasedGuides(year,[...new Set(eligible.map(s=>s[5]))]);
+   const alerts=new Map();
+   for(const student of eligible){
+    const rows=guides.filter(g=>g.grade===student[5]).flatMap(g=>g.rows).filter(r=>studyDay(r.date)===day);
+    if(rows.length)alerts.set(student[6],rows.map(r=>r.subject+': '+r.text).join(' · ').slice(0,240)+' · Veja o aviso completo no Meu Cora.');
+   }
+   if(alerts.size)await sendStudentReminders(alerts,'provas-'+day,'Meu Cora · Roteiro de estudo');
+  }
+ }
  const years=await store.get('published-years',{type:'json',consistency:'strong'});
  if(!Array.isArray(years))return;
  // No mesmo dia, enviar lembretes por volta das 9h; cada item tem chave de deduplicação.

@@ -3,6 +3,7 @@
  * Não compartilhar fichas por link público nem publicar rascunhos automaticamente.
  */
 import {getStore} from '@netlify/blobs';
+import {queueGuideValidation} from './cora-google-sheets-mirror.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {listEmployees} from './cora-team-auth.mjs';
 import {isDemoTeacher} from './cora-demo-account.mjs';
@@ -120,8 +121,8 @@ const cleanDoc=(source,old,member,year)=>{
  const stage=Number(source.stage),grade=gradeOf(source.grade),subject=subjectOf(grade,source.subject),
   assessment=testOf(source.assessment),blocks=Array.isArray(source.blocks)?source.blocks.slice(0,20).map(section):[];
  if(!grade||!subject||!assessment||!Number.isInteger(stage)||stage<1||stage>4)return null;
- if(!blocks.length)return null;
- const submitted=source.status==='enviado',complete=blocks.every(b=>b.book&&b.unit&&b.chapter&&b.theme&&b.pages);
+ if(!blocks.length&&!String(source.sourceText||'').trim())return null;
+ const submitted=source.status==='enviado',complete=blocks.length>0&&blocks.every(b=>b.book&&b.unit&&b.chapter&&b.theme&&b.pages);
  const sourceText=clean(source.sourceText,9000),confirmed=source.confirmed===true;
  if(submitted&&!complete&&!(confirmed&&sourceText.length>=12))
   return {error:'Para enviar, complete os cinco campos ou revise e confirme o texto original do Canva.'};
@@ -237,7 +238,7 @@ export async function roteiroAction({role,member,request,url}){
   const assignments=isManager
    ?(await Promise.all(people.map(async p=>({teacher:p,items:await assignmentOf(year,p.id)})))).filter(x=>x.items.length)
    :await assignmentOf(year,member.id);
-  const documents=isManager?await fullDocuments(year,people):await docsOf(year,member.id);
+  const documents=isManager?await fullDocuments(year,currentRoster||people):await docsOf(year,member.id);
   const vacancies=isManager&&year>=2027?VACANCIES_2027.filter(v=>!assignments.some(a=>belongs(a.items,v))):[];
   const templates=isManager?(year===2026?CANVA_ROTEIROS:[]):await teacherTemplates(year,member,assignments);
   const allSchedule=scheduleBundle(await read(scheduleKey(year),{items:[]}));
@@ -322,7 +323,8 @@ export async function roteiroAction({role,member,request,url}){
    if(!material.ready||record.fingerprint!==material.fingerprint)return error('O roteiro foi alterado. Aguarde a nova versão.',409);
    const status=clean(body.status,20),note=clean(body.note,600);
    if(!['ok','ajuste'].includes(status)||status==='ajuste'&&!note||status==='ok'&&body.confirmed!==true)return error('Confirme a conferência ou informe o ajuste.');
-   await write(teamAckKey(year,planId,record.version,member.id),{status,note,at:new Date().toISOString()});
+   const at=new Date().toISOString();await write(teamAckKey(year,planId,record.version,member.id),{status,note,at});
+   await queueGuideValidation([year,planId,record.version,member.id,status,note].join('|'),[at,year,plan.grade,plan.stage,plan.assessment,'Conferência geral',member.name,status,note]);
    return {ok:true};
   }
   const status=await reviewStatus(year,record,material,true);
@@ -403,6 +405,7 @@ export async function roteiroAction({role,member,request,url}){
   doc.history=[...(old?.history||(old?[{status:old.status,at:old.reviewedAt||old.updatedAt,note:old.reviewNote||''}]:[])),{status:doc.status,at:doc.updatedAt}].slice(-100);
   if(old)docs.splice(docs.findIndex(e=>idFor(e)===id),1,doc);else docs.push(doc);
   await write(docsKey(year,member.id),{year,items:docs});
+  if(doc.status==='enviado')await archiveDoc(year,doc);
   return {ok:true,document:doc};
  }
  if(operation==='review'){
@@ -414,7 +417,7 @@ export async function roteiroAction({role,member,request,url}){
   if(doc.status!=='enviado'&&!(status==='devolvido'&&doc.status==='aprovado'))return error('O professor precisa enviar o roteiro antes da aprovação.',409);
   if(Number(body.revision)!==Number(doc.revision))return error('O roteiro foi modificado. Atualize antes de aprovar.',409);
   doc.status=status;doc.reviewNote=clean(body.reviewNote,600);doc.reviewedAt=new Date().toISOString();doc.reviewedBy='Gestão';
-  doc.history=[...(doc.history||[]),{status,at:doc.reviewedAt,note:doc.reviewNote}].slice(-100);doc.revision++;await write(docsKey(year,person.id),{year,items:docs});return {ok:true,document:doc};
+  doc.history=[...(doc.history||[]),{status,at:doc.reviewedAt,note:doc.reviewNote}].slice(-100);doc.revision++;await write(docsKey(year,person.id),{year,items:docs});await archiveDoc(year,doc);return {ok:true,document:doc};
  }
  if(operation==='schedule'){
   if(!isManager)return error('Apenas a Gestão define o calendário de provas.',403);
@@ -434,6 +437,50 @@ export async function roteiroAction({role,member,request,url}){
   return {ok:true,...saved};
  }
  return error('Operação desconhecida.');
+}
+function guideText(row){
+ const doc=row.roteiro||{};
+ return [doc.sourceText||'',...(doc.blocks||[]).map(b=>[b.book,b.unit,b.chapter,b.theme,b.pages].filter(Boolean).join(' · ')),doc.instructions].filter(Boolean).join('\n');
+}
+async function archiveDoc(year,doc){
+ const key=[year,doc.authorId,doc.id,doc.revision].join('|');
+ await queueGuideValidation(key,[doc.reviewedAt||doc.updatedAt,year,doc.grade,doc.stage,doc.assessment,doc.subject,doc.authorName,doc.status,guideText({roteiro:doc})]);
+}
+export async function releasedGuides(year,grades){
+ const bundle=scheduleBundle(await read(scheduleKey(year),{items:[]}));
+ const candidates=bundle.plans.filter(p=>grades.includes(p.grade));
+ if(!candidates.length)return [];
+ const records=await Promise.all(candidates.map(p=>read(teamReviewKey(year,p.id),null)));
+ if(!records.some(Boolean))return [];
+ const people=await roster(),excluded=departedTeacherIds(people);
+ const ctx=await reviewContext(year,people.filter(p=>year<2027||!excluded.has(p.id)));
+ const result=[];
+ for(const [i,plan] of candidates.entries()){
+  const record=records[i];if(!record)continue;
+  const material=reviewMaterial(plan,bundle.items,ctx);
+  if(!(await reviewStatus(year,record,material)).ready)continue;
+  const rows=material.rows.map(r=>({date:r.date,subject:r.subject,text:guideText(r)}));
+  result.push({id:'roteiro-'+record.version,grade:plan.grade,title:plan.assessment+' · '+plan.stage+'ª etapa · '+plan.grade,rows});
+ }
+ return result;
+}
+export function studyDay(date){
+ const day=new Date(date+'T12:00:00Z');
+ day.setUTCDate(day.getUTCDate()-(day.getUTCDay()===1?2:1));
+ return day.toISOString().slice(0,10);
+}
+export function guidePosts(guides,grade,today){
+ const posts=[];
+ for(const g of guides.filter(g=>g.grade===grade)){
+  const format=r=>r.subject+'\n'+r.text;
+  posts.push({id:g.id,kind:'roteiro',title:g.title,date:g.rows[0].date,text:g.rows.map(r=>r.date.split('-').reverse().join('/')+' · '+format(r)).join('\n\n')});
+  for(const date of new Set(g.rows.map(r=>r.date))){
+   const day=studyDay(date);if(day>today||date<today)continue;
+   const rows=g.rows.filter(r=>r.date===date);
+   posts.push({id:g.id+'-'+date,kind:'aviso',date:day,title:'Estude para '+date.split('-').reverse().join('/')+' · '+rows.map(r=>r.subject).join(' e '),text:rows.map(format).join('\n\n')+'\n\nConsulte o roteiro geral em Roteiros.'});
+  }
+ }
+ return posts;
 }
 export const roteiroConfig=supported;
 export const roteiroRules={gradeOf,subjectOf,testOf,validDate,idFor,permittedSegment,cleanDoc,normalizePair,bootstrapTeacherLinks,effectiveAssignments,assignmentSupplement,cleanPlan,scheduleBundle};

@@ -10,7 +10,7 @@ import {horariosAction} from './lib/cora-horarios-2027.mjs';
 import {gradebookAction} from './lib/cora-gradebook.mjs';
 import {normalizePlan,mergePlanEvents,stagesForPlan} from './lib/cora-planning-2027.mjs';
 import {initialize2027} from './lib/cora-planning-2027-migration.mjs';
-import {roteiroAction} from './lib/cora-roteiros.mjs';
+import {roteiroAction,releasedGuides,guidePosts} from './lib/cora-roteiros.mjs';
 // Access-controlled publication API for the Cora Coralina calendar.
 // Passwords and session keys are set in Netlify project environment variables, never in Git.
 import { createHmac, createHash, timingSafeEqual, randomBytes, scryptSync } from 'node:crypto';
@@ -249,6 +249,14 @@ export default async function handler(request,context){
     })};
    });
    const now=new Date().toISOString(), makeRow=(student,event,item)=>[crypto.randomUUID(),now,user.localId,student.profile,student.id,student.className,event,item||'',''];
+   if(!authenticatedAction||tracking){
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Fortaleza'}).format(new Date());
+    for(const year of new Set(children.map(s=>s[4]))){
+     const group=accounts.filter((_,i)=>children[i][4]===year);
+     const guides=await releasedGuides(Number(year),group.map(a=>a.className));
+     for(const a of group)a.posts.push(...guidePosts(guides,a.className,today));
+    }
+   }
    if(action==='family-file'){
     const student=accounts.find(a=>a.id===input.studentId);
     const material=student?.posts.filter(p=>p.id===input.postId).flatMap(p=>p.files||[]).find(f=>f.id===input.fileId);
@@ -379,7 +387,7 @@ export default async function handler(request,context){
     catch(err){return answer({error:err?.cardMessage||'A emissão não foi confirmada. Verifique a conexão do servidor e o registro da matrícula.'},503);}
    }
    const audience=roster.filter(s=>s[5]===input.className&&['ativo','confirmado'].includes(String(s[7]).trim().toLowerCase()));
-   if(!audience.length||!['aviso','roteiro','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
+   if(!audience.length||!['aviso','lembrete'].includes(input.kind)||typeof input.title!=='string'||!input.title.trim()||input.title.length>150||typeof input.text!=='string'||!input.text.trim()||input.text.length>8000)return answer({error:'Confira o texto e a turma com alunos ativos.'},400);
    await publishFamilyItem([id,year,input.className,'','gestao',input.kind,input.title.trim(),input.text.trim(),stamp.slice(0,10),'publicada','Gestão',stamp],audience.map(s=>[id,'agenda',s[0],s[5],stamp]));
    return answer({ok:true});
   }catch(err){return answer({error:sheetsDiagnostic(err)},503)}
