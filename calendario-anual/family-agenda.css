@@ -46,3 +46,15 @@
 .mc-day-selector button[aria-pressed=true]::before{background:white}
 .mc-week-card.mc-daily{margin:0;border-top:5px solid var(--day-color);touch-action:pan-y pinch-zoom}
 .mc-daily h3{margin:0 0 3px}.mc-daily>small{display:block;margin-bottom:12px}
+
+#cpFamilyResults [hidden]{display:none!important}
+.mc-home-head{display:flex;align-items:center;gap:12px}.mc-home-head>div{flex:1;min-width:0}.mc-home-head .mc-avatar{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:50%;overflow:hidden;background:#efd086;color:#18334a;font:bold 24px Georgia}.mc-avatar img{width:100%;height:100%;object-fit:cover}
+.mc-menu-button,.mc-month header button{border:1px solid #91a4b1;border-radius:12px;min-width:40px;min-height:40px;background:var(--tone);color:var(--ink);font-size:1.25rem;cursor:pointer}
+.mc-student-agenda>nav a{display:flex;align-items:center;background:var(--tone);color:var(--ink);padding:12px;border-radius:12px;font-weight:650}
+.mc-student-agenda>nav button:nth-child(3n+1) .mc-tile-icon{background:#e9c777;color:#253a4b}.mc-student-agenda>nav button:nth-child(3n+2) .mc-tile-icon{background:#c4e1dd;color:#1a4350}
+.mc-settings,.mc-month{padding:clamp(12px,3vw,24px);background:var(--paper);color:var(--ink);border-radius:16px}
+.mc-month header{display:flex;align-items:center;gap:7px}.mc-month h3{margin:0 auto 0 0;font:600 clamp(1.15rem,4vw,1.6rem) Georgia,serif}.mc-month h3::first-letter{text-transform:uppercase}
+.mc-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center;margin:16px 0}.mc-month-grid small{color:var(--muted)}
+.mc-month-grid button{position:relative;min-width:0;min-height:40px;border:0;border-radius:9px;padding:0;background:transparent;color:var(--ink);font:600 .9rem system-ui;cursor:pointer}
+.mc-month-grid [aria-current],.mc-month-grid [aria-pressed=true]{background:var(--tone);outline:1px solid #ae8b43}.mc-month-grid [data-event=true]::after,.mc-month aside strong::before{content:'';background:#b88921;border-radius:50%;width:6px;height:6px}
+.mc-month-grid [data-event=true]::after{position:absolute;bottom:2px;left:calc(50% - 3px)}.mc-month aside{padding:13px;background:var(--tone);border-radius:12px}.mc-month aside strong::before{display:inline-block;margin:0 7px 2px 0}
